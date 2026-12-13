@@ -505,17 +505,23 @@
     L.frameW = L.picW + 12; L.frameH = L.picH + 12;
     L.picX = L.frameX + 6; L.picY = L.frameY + 6;
 
-    // Track
-    L.trackY = L.frameY + L.frameH + 38;              // where cart wheels sit
+    // Track: a top-down lane. Carts ride it in the same shape they have in
+    // the yard (a little smaller), so a 3-cell cart is 1.5x a 2-cell one.
     L.trackX0 = L.frameX - 2; L.trackX1 = L.frameX + L.frameW + 2;
     L.trackLen = L.trackX1 - L.trackX0;
-    L.ringVisible = L.trackLen + 60;                  // includes tunnel overlap
+    L.tunW = 24;                                      // tunnel hood over each end of the lane
+    L.gt = 34;                                        // one cart cell on the track (close to the yard's)
+    L.xOff = 1.5 * L.gt + 4;                          // so carts start and end inside a tunnel
+    L.ringVisible = L.trackLen + 2 * L.xOff;
     L.ringLen = L.ringVisible * 1.25;
-    L.gap = L.ringLen / (TRACK_CAP + 0.4);
-    L.pillY = L.trackY + 22;
+    // Carts are spaced by their real lengths; make sure five of the longest still fit.
+    L.gt = Math.min(L.gt, (L.ringLen / TRACK_CAP - 12) / 3);
+    L.laneH = L.gt + 6;
+    L.trackY = L.frameY + L.frameH + 14 + L.laneH / 2; // centre line of the lane
+    L.pillY = L.trackY + L.laneH / 2 + 24;
 
     // Yard
-    const yardTop = L.pillY + 26;
+    const yardTop = L.pillY + 22;
     const yardBottom = H - sidingH - 10;
     const g = Math.max(18, Math.floor(Math.min((W - 40) / state.yardW, (yardBottom - yardTop - 16) / state.yardH, 50)));
     L.g = g;
@@ -530,19 +536,23 @@
   }
   function layoutSidings() {
     const n = state.sidings.length;
-    const w = Math.min(66, (L.W - 20 - (n - 1) * 8) / n);
+    const w = Math.min(3 * L.gt + 18, (L.W - 20 - (n - 1) * 8) / n);
     const total = n * w + (n - 1) * 8;
     L.sidingW = w;
     L.sidingX = (L.W - total) / 2;
   }
-  const sidingCenter = (i) => [L.sidingX + i * (L.sidingW + 8) + L.sidingW / 2, L.sidingY + L.sidingH - 22];
+  const sidingCenter = (i) => [L.sidingX + i * (L.sidingW + 8) + L.sidingW / 2, L.sidingY + L.sidingH / 2 - 4];
+  const ringX = (ring) => L.trackX0 + 12 - L.xOff + ring;      // lane position -> x
   const entrance = () => [L.trackX0 - 6, L.trackY];
 
-  // Size of a cart drawn side-on (on the track, sidings, or in flight).
-  const sideW = (c) => (c.len === 3 ? 50 : 40);
+  // Length of a cart as drawn on the track and sidings (yard shape, track scale).
+  const sideW = (c) => c.len * L.gt - 7;
   const SIDE_H = 23, WHEEL_R = 4.6;
   const CART_MOUTH = WHEEL_R * 1.15 + SIDE_H * 0.75; // wheels to where sand lands
-  const sidingScale = (c) => Math.min(1, (L.sidingW - 10) / sideW(c));
+  const sidingScale = (c) => Math.min(1, (L.sidingW - 14) / (c.len * L.gt));
+  // On the lane: riding, heading into a tunnel to park, or leaving full.
+  const onRails = (c) => c.state === 'track' || c.state === 'departing' ||
+    ((c.state === 'toSiding' || c.state === 'toYard') && c.anim && c.anim.phase === 'track');
 
   function yardCenter(c, extra = 0) {
     const [dx, dy] = DIRS[c.dir];
@@ -561,11 +571,11 @@
     for (let i = 0; i < state.sidings.length; i++) {
       const c = state.sidings[i];
       const [sx, sy] = sidingCenter(i);
-      if (c && Math.abs(x - sx) < L.sidingW / 2 && Math.abs(y - (sy - 6)) < 30) return { kind: 'siding', c };
+      if (c && Math.abs(x - sx) < L.sidingW / 2 && Math.abs(y - sy) < L.sidingH / 2) return { kind: 'siding', c };
     }
     for (const c of state.carts) {
       if (c.state !== 'track' || c.ring > L.ringVisible) continue;
-      if (Math.abs(x - c.x) < sideW(c) / 2 + 6 && y > c.y - SIDE_H - 16 && y < c.y + 10) return { kind: 'track', c };
+      if (Math.abs(x - c.x) < sideW(c) / 2 + 6 && Math.abs(y - c.y) < L.gt / 2 + 10) return { kind: 'track', c };
     }
     const gx = Math.floor((x - L.yardX) / L.g), gy = Math.floor((y - L.yardY) / L.g);
     if (gx >= 0 && gy >= 0 && gx < state.yardW && gy < state.yardH) {
@@ -668,11 +678,11 @@
     a.boost = Math.min(cruise * 3.2, a.boost + 700 * dt);
     let next = c.ring + a.boost * dt;
     for (const o of state.carts) {
-      if (o === c || o.state !== 'track' || o.ring <= c.ring) continue;
+      if (o === c || !onRails(o) || o.ring <= c.ring) continue;
       next = Math.min(next, Math.max(c.ring, o.ring - (sideW(o) + sideW(c)) / 2 - 6));
     }
     c.ring = next;
-    c.x = L.trackX0 - 30 + c.ring;
+    c.x = ringX(c.ring);
     c.y = L.trackY;
     return c.ring > L.ringVisible + 10;
   }
@@ -833,19 +843,29 @@
         }
         case 'queued': {
           const [ex, ey] = entrance(); c.x = ex; c.y = ey;
-          if (entranceFree()) { c.state = 'track'; c.ring = 0; }
+          if (entranceFree(c)) { c.state = 'track'; c.ring = 0; }
           break;
         }
         case 'track': {
           c.ring += speed * dt;
           if (c.ring >= L.ringLen) c.ring -= L.ringLen;
-          c.x = L.trackX0 - 30 + c.ring;
+          c.x = ringX(c.ring);
           c.y = L.trackY;
           pull(c, dt);
           break;
         }
         case 'siding': {
           const [sx, sy] = sidingCenter(c.siding); c.x = sx; c.y = sy;
+          break;
+        }
+        case 'departing': { // full: carry on into the exit tunnel and never come back
+          if (driveIntoTunnel(c, dt)) c.state = 'gone';
+          break;
+        }
+        case 'rollaway': { // full while parked: roll off the side of the screen
+          c.anim.v = Math.min(520, c.anim.v + 800 * dt);
+          c.x += c.anim.v * dt;
+          if (offScreen(c, 80)) c.state = 'gone';
           break;
         }
         case 'leaving': {
@@ -862,7 +882,7 @@
     const ps = state.particles;
     for (let i = ps.length - 1; i >= 0; i--) {
       const p = ps[i];
-      const tx = p.cart.x + p.jx, ty = p.cart.y - CART_MOUTH;
+      const tx = p.cart.x + p.jx, ty = p.cart.y;
       p.vy += GRAVITY * dt;
       p.y += p.vy * dt;
       p.x += p.vx * dt;
@@ -909,11 +929,13 @@
     }
   }
 
-  function entranceFree() {
-    for (const c of state.carts) {
-      if (c.state !== 'track') continue;
-      const ahead = c.ring, behind = L.ringLen - c.ring;
-      if (ahead < L.gap || behind < L.gap) return false;
+  // Room to roll out of the left tunnel: clear of carts ahead, and of carts
+  // coming round the hidden part of the loop, by their actual lengths.
+  function entranceFree(joining) {
+    for (const o of state.carts) {
+      if (!onRails(o)) continue;
+      const need = (sideW(o) + sideW(joining)) / 2 + 12;
+      if (o.ring < need || L.ringLen - o.ring < need) return false;
     }
     return true;
   }
@@ -948,7 +970,7 @@
         cart: c, age: 0, t: 0,
         x: L.picX + (k + 0.5) * L.cell, y: L.picY + L.picH,
         vx: speed, vy: 20 + Math.random() * 40,
-        jx: (Math.random() - 0.5) * sideW(c) * 0.4,
+        jx: (Math.random() - 0.5) * sideW(c) * 0.55,
         color: state.shades[v - 1], size: Math.max(1.2, L.cell * 0.95),
       });
     }
@@ -957,11 +979,18 @@
   function finishCart(c) {
     if (c.siding >= 0 && state.sidings[c.siding] === c) state.sidings[c.siding] = null;
     c.siding = -1;
-    c.state = 'leaving';
-    c.anim = { t: 0 };
+    c.done = true;                 // drawn with a checkmark from now on
     state.cartsFilled++;
     chime(c.role);
-    sparkle(c.x, c.y - CART_MOUTH, c.role, 18);
+    sparkle(c.x, c.y, c.role, 18);
+    if (onRails(c)) {
+      c.state = 'departing';
+      c.anim = { boost: L.trackLen / LAP_SECONDS };
+    } else {
+      const sc = c.state === 'siding' || c.state === 'toSiding' ? sidingScale(c) : 1;
+      c.state = 'rollaway';
+      c.anim = { v: 60, s: sc };
+    }
   }
 
   function sparkle(x, y, role, n) {
@@ -1039,19 +1068,16 @@
     drawSidings();
     // Carts in motion and on the track
     ctx.save();
-    ctx.beginPath(); ctx.rect(L.trackX0 + 4, 0, L.trackLen - 8, L.H); ctx.clip();
-    for (const c of state.carts) {
-      const onRails = c.state === 'track' || ((c.state === 'toSiding' || c.state === 'toYard') && c.anim.phase === 'track');
-      if (onRails) drawSideCart(c, c.x, c.y, 1);
-    }
+    ctx.beginPath(); ctx.rect(L.trackX0 + 10, 0, L.trackLen - 20, L.H); ctx.clip();
+    for (const c of state.carts) if (onRails(c)) drawRideCart(c, c.x, c.y, 1, true);
     ctx.restore();
     drawTunnels();
     for (const c of state.carts) {
       if (c.state === 'flying') drawFlying(c);
-      if (c.state === 'leaving') drawSideCart(c, c.x, c.y, c.alpha, 1 + 0.12 * ease(Math.min(1, c.anim.t * 2)));
       if (c.state === 'exiting') drawTopCartHeading(c, c.x, c.y, c.anim.heading);
-      if (c.state === 'rolling') drawSideCart(c, c.x, c.y, 1, c.anim.s);
-      if (c.state === 'toSiding' && c.anim.phase === 'in') drawSideCart(c, c.x, c.y, 1, sidingScale(c));
+      if (c.state === 'rolling') drawRideCart(c, c.x, c.y, c.anim.s, false, c.anim.dirX < 0 ? 3 : 1);
+      if (c.state === 'rollaway') drawRideCart(c, c.x, c.y, c.anim.s, false);
+      if (c.state === 'toSiding' && c.anim.phase === 'in') drawRideCart(c, c.x, c.y, sidingScale(c), true);
       if (c.state === 'toYard' && c.anim.phase === 'in') {
         ctx.save(); ctx.globalAlpha = Math.min(1, c.anim.t / 0.3);
         drawTopCart(c, c.x, c.y);
@@ -1115,24 +1141,26 @@
     ctx.restore();
   }
 
+  // The lane seen from above: a bed, sleepers across it and two rails that
+  // line up with the cart wheels.
   function drawTrack() {
-    const y = L.trackY;
-    // Ballast bed
-    roundRect(L.trackX0, y - 2, L.trackLen, 11, 5);
-    const bed = ctx.createLinearGradient(0, y - 2, 0, y + 9);
+    const y = L.trackY, hh = L.laneH / 2;
+    roundRect(L.trackX0, y - hh, L.trackLen, L.laneH, 7);
+    const bed = ctx.createLinearGradient(0, y - hh, 0, y + hh);
     bed.addColorStop(0, T.bed0); bed.addColorStop(1, T.bed1);
     ctx.fillStyle = bed; ctx.fill();
-    // Sleepers
     ctx.fillStyle = T.sleeper;
-    for (let x = L.trackX0 + 14; x < L.trackX1 - 10; x += 11) {
-      roundRect(x - 2, y + 1, 4, 6, 1); ctx.fill();
+    for (let x = L.trackX0 + 12; x < L.trackX1 - 10; x += 10) {
+      roundRect(x - 1.5, y - hh + 3, 3, L.laneH - 6, 1); ctx.fill();
     }
-    // Rail with a highlight
+    const rOff = (L.gt - 7) / 2 + 0.5;
     ctx.lineCap = 'round';
-    ctx.strokeStyle = T.rail; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(L.trackX0 + 6, y + 1); ctx.lineTo(L.trackX1 - 6, y + 1); ctx.stroke();
-    ctx.strokeStyle = T.railHi; ctx.lineWidth = 0.75;
-    ctx.beginPath(); ctx.moveTo(L.trackX0 + 6, y + 0.4); ctx.lineTo(L.trackX1 - 6, y + 0.4); ctx.stroke();
+    for (const sgn of [-1, 1]) {
+      ctx.strokeStyle = T.rail; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(L.trackX0 + 6, y + sgn * rOff); ctx.lineTo(L.trackX1 - 6, y + sgn * rOff); ctx.stroke();
+      ctx.strokeStyle = T.railHi; ctx.lineWidth = 0.6;
+      ctx.beginPath(); ctx.moveTo(L.trackX0 + 6, y + sgn * rOff - 0.6); ctx.lineTo(L.trackX1 - 6, y + sgn * rOff - 0.6); ctx.stroke();
+    }
     ctx.lineCap = 'butt';
     // Capacity pill, one dot per slot
     const n = trackCount();
@@ -1152,41 +1180,30 @@
     ctx.fillText(txt, px + 12 + TRACK_CAP * 7 + 4, L.pillY + 1);
   }
 
-  // Small hills the track tunnels through at each end.
+  // A clean rounded portal over each end of the lane, with a dark opening
+  // on the side facing the track.
   function drawTunnels() {
-    for (const [x, flip] of [[L.trackX0, 1], [L.trackX1, -1]]) {
+    const hh = L.laneH / 2 + 6, w = L.tunW;
+    for (const [x0, side] of [[L.trackX0 - 4, 1], [L.trackX1 + 4 - w, -1]]) {
       ctx.save();
-      ctx.translate(x, L.trackY);
-      ctx.scale(flip * 1.25, 1.25);
-      ctx.beginPath();
-      ctx.moveTo(-16, 9);
-      ctx.bezierCurveTo(-16, -30, 14, -34, 16, 9);
-      ctx.closePath();
-      const g = ctx.createLinearGradient(0, -32, 0, 9);
+      ctx.shadowColor = shadowOf(0.16); ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
+      roundRect(x0, L.trackY - hh, w, hh * 2, 9);
+      const g = ctx.createLinearGradient(0, L.trackY - hh, 0, L.trackY + hh);
       g.addColorStop(0, T.tunnel0); g.addColorStop(1, T.tunnel1);
       ctx.fillStyle = g; ctx.fill();
-      ctx.strokeStyle = T.tunnelEdge; ctx.lineWidth = 1; ctx.stroke();
-      // dark mouth facing the track
-      ctx.beginPath();
-      ctx.moveTo(4, 8);
-      ctx.lineTo(4, -12);
-      ctx.quadraticCurveTo(4, -24, 12, -22);
-      ctx.quadraticCurveTo(16, -10, 15.5, 8);
-      ctx.closePath();
-      const m = ctx.createLinearGradient(4, 0, 16, 0);
-      m.addColorStop(0, `rgba(${T.mouth},0.6)`); m.addColorStop(1, `rgba(${T.mouth},0.14)`);
-      ctx.fillStyle = m; ctx.fill();
-      // pebbles
-      ctx.fillStyle = T.pebble;
-      for (const [px, py, r] of [[-8, -6, 1.4], [-3, -16, 1], [-10, 3, 1.1]]) {
-        ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
-      }
       ctx.restore();
+      roundRect(x0 + 0.5, L.trackY - hh + 0.5, w - 1, hh * 2 - 1, 8.5);
+      ctx.strokeStyle = T.tunnelEdge; ctx.lineWidth = 1; ctx.stroke();
+      const mw = 9, mx = side > 0 ? x0 + w - mw - 3 : x0 + 3;
+      roundRect(mx, L.trackY - L.laneH / 2 + 1, mw, L.laneH - 2, 4);
+      const m = ctx.createLinearGradient(side > 0 ? mx : mx + mw, 0, side > 0 ? mx + mw : mx, 0);
+      m.addColorStop(0, `rgba(${T.mouth},0.55)`); m.addColorStop(1, `rgba(${T.mouth},0.1)`);
+      ctx.fillStyle = m; ctx.fill();
     }
     // Carts waiting to roll out of the left tunnel
     const waiting = state.carts.filter((c) => c.state === 'queued');
     if (waiting.length) {
-      const bx = L.trackX0, by = L.trackY - 50;
+      const bx = L.trackX0 + 8, by = L.trackY - L.laneH / 2 - 16;
       ctx.beginPath(); ctx.arc(bx, by, 8, 0, Math.PI * 2);
       ctx.fillStyle = state.hex[waiting[0].role]; ctx.fill();
       ctx.strokeStyle = T.pill; ctx.lineWidth = 2; ctx.stroke();
@@ -1247,8 +1264,22 @@
     ctx.restore();
   }
 
-  function drawTopCart(c, cx, cy, lifted = false) {
-    const g = L.g, horiz = c.dir === 1 || c.dir === 3;
+  // The same cart riding the lane or parked on a siding: yard shape at track
+  // scale, heading right (or `dir`), with its fill shown underneath.
+  function drawRideCart(c, x, y, s = 1, label = true, dir = 1) {
+    const proxy = Object.create(c);
+    proxy.dir = dir;
+    drawTopCart(proxy, x, y, false, L.gt * s);
+    if (label && !c.done) {
+      ctx.font = `700 ${Math.round(10 * Math.max(0.85, s))}px ${FONT}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = T.pillText;
+      ctx.fillText(`${Math.floor(Math.min(1, c.filled / c.cap) * 100)}%`, x, y + (L.gt * s) / 2 + 10);
+    }
+  }
+
+  function drawTopCart(c, cx, cy, lifted = false, gSize = L.g) {
+    const g = gSize, horiz = c.dir === 1 || c.dir === 3;
     const w = (horiz ? c.len * g : g) - 7, h = (horiz ? g : c.len * g) - 7;
     if (lifted) cy -= 1.5;
     const x = cx - w / 2, y = cy - h / 2;
@@ -1308,6 +1339,33 @@
     ctx.closePath();
     ctx.lineWidth = 1.2; ctx.fill(); ctx.stroke();
     ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
+    // sand heaping up in the bin, burying the arrow as it fills
+    const f = Math.min(1, c.filled / c.cap);
+    if (f > 0) {
+      ctx.save();
+      roundRect(bx, by, bw, bh, 4.5); ctx.clip();
+      const hx = bx + bw / 2, hy = by + bh / 2, k = Math.sqrt(f) * 0.74;
+      const rx = Math.max(1.5, bw * k), ry = Math.max(1.5, bh * k);
+      const heap = ctx.createRadialGradient(hx - rx * 0.2, hy - ry * 0.35, 0, hx, hy, Math.max(rx, ry));
+      heap.addColorStop(0, mix(hex, 0.22)); heap.addColorStop(0.7, hex); heap.addColorStop(1, mix(hex, -0.12));
+      ctx.beginPath(); ctx.ellipse(hx, hy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fillStyle = heap; ctx.fill();
+      ctx.fillStyle = speckle; ctx.fill();
+      ctx.restore();
+    }
+    // full: a checkmark badge
+    if (c.done) {
+      const r = Math.min(9, g * 0.34);
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fillStyle = '#fffdf9'; ctx.fill();
+      ctx.strokeStyle = dark; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - r * 0.45, cy + r * 0.02);
+      ctx.lineTo(cx - r * 0.1, cy + r * 0.38);
+      ctx.lineTo(cx + r * 0.5, cy - r * 0.36);
+      ctx.lineWidth = Math.max(1.6, r * 0.24); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
+      ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
+    }
   }
 
   // Cart from the side: a tapered mine cart with a window showing its sand,
@@ -1452,12 +1510,15 @@
       ctx.strokeStyle = T.line; ctx.lineWidth = 1; ctx.stroke();
       const [sx, sy] = sidingCenter(i);
       // a short length of rail with buffer stops
-      ctx.strokeStyle = T.sidingRail; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(sx - L.sidingW / 2 + 8, sy + 0.5); ctx.lineTo(sx + L.sidingW / 2 - 8, sy + 0.5); ctx.stroke();
+      const rOff = (L.gt - 7) / 2 * 0.9 + 0.5;
+      ctx.strokeStyle = T.sidingRail; ctx.lineWidth = 1.4;
+      for (const sgn of [-1, 1]) {
+        ctx.beginPath(); ctx.moveTo(sx - L.sidingW / 2 + 7, sy + sgn * rOff); ctx.lineTo(sx + L.sidingW / 2 - 7, sy + sgn * rOff); ctx.stroke();
+      }
       ctx.fillStyle = T.buffer;
-      for (const ex of [sx - L.sidingW / 2 + 7, sx + L.sidingW / 2 - 9]) { roundRect(ex, sy - 4, 2, 5, 1); ctx.fill(); }
+      for (const ex of [sx - L.sidingW / 2 + 5, sx + L.sidingW / 2 - 7]) { roundRect(ex, sy - rOff - 1, 2, rOff * 2 + 2, 1); ctx.fill(); }
       const c = state.sidings[i];
-      if (c && c.state === 'siding') drawSideCart(c, sx, sy, 1, Math.min(1, (L.sidingW - 10) / sideW(c)));
+      if (c && c.state === 'siding') drawRideCart(c, sx, sy, sidingScale(c), true);
     }
   }
 
