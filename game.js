@@ -373,7 +373,7 @@
     carts: [], yard: null, yardW: 0, yardH: 0, hover: null,
     sidings: [], ringPhase: 0,
     particles: [], fx: [], total: 0, collected: 0, cartsFilled: 0,
-    complete: false, lastPct: -1, flow: 0, time: 0, timeScale: 1, fastTarget: 1,
+    complete: false, lastPct: -1, flow: 0, time: 0, timeScale: 1, fastTarget: 1, paused: false,
   };
   const L = {}; // layout, in CSS pixels
 
@@ -962,6 +962,10 @@
       state.complete = true;
       clearSave();
       store.set('sandfall.scene', state.scene + 1); // reopening goes on to the next scene
+      const done = new Set(store.get('sandfall.completed', []));
+      done.add(state.scene);
+      store.set('sandfall.completed', [...done]);
+      store.set('sandfall.unlocked', Math.max(store.get('sandfall.unlocked', 0), state.scene + 1));
       celebrate();
       setTimeout(showComplete, 1200);
     }
@@ -1609,7 +1613,9 @@
   // seed, so a save only records what changes during play: the sand still in
   // the picture, and where each cart is and how full it is. A cart caught
   // mid-move is saved where it was heading (or back in the yard / the tunnel).
-  const SAVE_KEY = 'sandfall.save', SAVE_VERSION = 1;
+  // Each scene has its own save, so moving between scenes keeps your place in each.
+  const SAVE_VERSION = 1;
+  const saveKey = (i) => `sandfall.save.${i}`;
   let lastSaveSig = '';
 
   // Identifies this exact level, so a save can't be applied to a level that a
@@ -1652,16 +1658,28 @@
   function saveNow() {
     if (!state.carts.length || state.complete) return;
     const carts = state.carts.map(snapshotCart);
-    store.set(SAVE_KEY, {
+    store.set(saveKey(state.scene), {
       v: SAVE_VERSION, scene: state.scene, fp: fingerprint(), at: Date.now(),
       grid: encodeGrid(state.grid), carts, sidings: state.sidings.length,
     });
     lastSaveSig = saveSignature();
   }
-  function clearSave() { store.remove(SAVE_KEY); }
+  function clearSave(index = state.scene) { store.remove(saveKey(index)); }
   function loadSave(index) {
-    const s = store.get(SAVE_KEY, null);
+    const s = store.get(saveKey(index), null);
     return s && s.v === SAVE_VERSION && s.scene === index ? s : null;
+  }
+  // Saves from before per-scene saving used a single key.
+  function migrateOldSave() {
+    const old = store.get('sandfall.save', null);
+    if (old && typeof old.scene === 'number' && !store.get(saveKey(old.scene), null)) store.set(saveKey(old.scene), old);
+    store.remove('sandfall.save');
+  }
+  // How far a saved scene got, as a fraction, without loading it.
+  function savedProgress(index) {
+    const s = loadSave(index);
+    if (!s || !Array.isArray(s.carts)) return 0;
+    return s.carts.reduce((a, c) => a + (c[1] | 0), 0) / (COLS * ROWS);
   }
   // Check everything first; only then change the game. Returns false if the
   // save doesn't fit this level.
@@ -1782,11 +1800,12 @@
     // matches the card, so the phone's status bar blends into the game
     if (meta) meta.setAttribute('content', dark ? '#23201c' : '#f8f1e7');
   }
-  themeBtn.addEventListener('click', () => {
-    themePref = T === THEMES.dark ? 'light' : 'dark';
+  function setThemePref(p) {
+    themePref = p;
     store.set('sandfall.theme', themePref);
     applyTheme();
-  });
+  }
+  themeBtn.addEventListener('click', () => setThemePref(T === THEMES.dark ? 'light' : 'dark'));
   if (darkQuery) {
     const onChange = () => { if (themePref === 'auto') applyTheme(); };
     if (darkQuery.addEventListener) darkQuery.addEventListener('change', onChange);
@@ -1794,24 +1813,152 @@
   }
   applyTheme();
 
-  soundBtn.addEventListener('click', () => {
+  function setMuted(m) {
     initAudio();
-    audio.muted = !audio.muted;
+    audio.muted = m;
     store.set('sandfall.muted', audio.muted);
     soundBtn.classList.toggle('muted', audio.muted);
-  });
-  $('newBtn').addEventListener('click', () => { clearSave(); startScene(state.scene); });
+  }
+  soundBtn.addEventListener('click', () => setMuted(!audio.muted));
   $('nextBtn').addEventListener('click', () => { initAudio(); startScene(state.scene + 1); });
+
+  // ---------- Main menu & pause ----------
+  // One menu serves as the title screen at launch and the pause screen
+  // during play. While it's open the game is paused (still drawn, not run).
+  const menuEl = $('menu');
+  const panes = { main: $('menuMain'), scenes: $('menuScenes'), settings: $('menuSettings'), confirm: $('menuConfirm') };
+  let menuMode = 'title';   // 'title' | 'pause'
+  let confirmAction = null;
+
+  const sceneName = (i) => PALETTES[i % PALETTES.length].name;
+  const inProgress = () => state.collected > 0 || state.carts.some((c) => c.state !== 'yard');
+
+  function showPane(name) {
+    for (const [k, el] of Object.entries(panes)) el.hidden = k !== name;
+  }
+  function openMenu(mode) {
+    if (!menuEl.hidden) return;
+    menuMode = mode;
+    state.paused = true;
+    state.fastTarget = 1;
+    saveNow();
+    refreshMain();
+    showPane('main');
+    menuEl.hidden = false;
+  }
+  function closeMenu() {
+    menuEl.hidden = true;
+    state.paused = false;
+    initAudio();
+  }
+  function refreshMain() {
+    const pct = Math.floor((state.collected / state.total) * 100);
+    const started = inProgress() || state.scene > 0 || store.get('sandfall.completed', []).length > 0;
+    $('mContinueLabel').textContent = menuMode === 'pause' ? 'RESUME' : started ? 'CONTINUE' : 'PLAY';
+    $('mContinueSub').textContent = `Scene ${state.scene + 1} · ${sceneName(state.scene)}${pct > 0 ? ` · ${pct}%` : ''}`;
+    $('mRestart').hidden = !(menuMode === 'pause' && inProgress());
+    $('mNew').hidden = !started;
+    $('menuTag').textContent = menuMode === 'pause' ? 'PAUSED' : 'A CALM SAND-SORTING PUZZLE';
+  }
+  function askConfirm(title, text, yesLabel, action) {
+    $('confirmTitle').textContent = title;
+    $('confirmText').textContent = text;
+    $('confirmYes').textContent = yesLabel;
+    confirmAction = action;
+    showPane('confirm');
+  }
+  function goToScene(i) {
+    if (i !== state.scene) {
+      saveNow();                 // keep your place in the scene you're leaving
+      startScene(i, true);
+    }
+    closeMenu();
+  }
+
+  function buildSceneList() {
+    const list = $('sceneList');
+    list.innerHTML = '';
+    const done = new Set(store.get('sandfall.completed', []));
+    const unlocked = Math.max(store.get('sandfall.unlocked', 0), state.scene, ...[...done].map((d) => d + 1));
+    for (let i = 0; i <= unlocked; i++) {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      let status;
+      if (i === state.scene) status = `PLAYING${state.collected ? ` · ${Math.floor((state.collected / state.total) * 100)}%` : ''}`;
+      else if (done.has(i)) status = '✓ DONE';
+      else {
+        const f = savedProgress(i);
+        status = f > 0 ? `${Math.floor(f * 100)}%` : 'NEW';
+      }
+      b.className = i === state.scene ? 'current' : '';
+      b.innerHTML = `<span class="scene-num">${i + 1}</span><span class="scene-name"></span><span class="scene-status${done.has(i) && i !== state.scene ? ' done' : ''}"></span>`;
+      b.querySelector('.scene-name').textContent = sceneName(i);
+      b.querySelector('.scene-status').textContent = status;
+      b.addEventListener('click', () => goToScene(i));
+      li.appendChild(b);
+      list.appendChild(li);
+    }
+    const cur = list.querySelector('.current');
+    if (cur) cur.scrollIntoView({ block: 'nearest' });
+  }
+
+  function refreshSettings() {
+    for (const b of $('segSound').children) b.classList.toggle('on', b.dataset.v === (audio.muted ? 'off' : 'on'));
+    for (const b of $('segTheme').children) b.classList.toggle('on', b.dataset.v === themePref);
+  }
+  $('segSound').addEventListener('click', (e) => {
+    const v = e.target.dataset && e.target.dataset.v;
+    if (v) { setMuted(v === 'off'); refreshSettings(); }
+  });
+  $('segTheme').addEventListener('click', (e) => {
+    const v = e.target.dataset && e.target.dataset.v;
+    if (v) { setThemePref(v); refreshSettings(); }
+  });
+
+  $('pauseBtn').addEventListener('click', () => openMenu('pause'));
+  $('mContinue').addEventListener('click', closeMenu);
+  $('mRestart').addEventListener('click', () =>
+    askConfirm('Restart this scene?', 'Your progress in this scene will be lost.', 'RESTART', () => {
+      clearSave();
+      startScene(state.scene);
+      closeMenu();
+    }));
+  $('mNew').addEventListener('click', () =>
+    askConfirm('Start a new game?', 'This clears all your saved progress and starts again from Scene 1.', 'START OVER', () => {
+      for (let i = 0; i < 500; i++) clearSave(i);
+      store.remove('sandfall.completed');
+      store.remove('sandfall.unlocked');
+      startScene(0);
+      closeMenu();
+    }));
+  $('mScenes').addEventListener('click', () => { buildSceneList(); showPane('scenes'); });
+  $('mSettings').addEventListener('click', () => { refreshSettings(); showPane('settings'); });
+  $('confirmYes').addEventListener('click', () => { const a = confirmAction; confirmAction = null; if (a) a(); });
+  menuEl.addEventListener('click', (e) => { if (e.target.closest('[data-back]')) { refreshMain(); showPane('main'); } });
+
+  // Esc pauses and resumes on a keyboard.
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (menuEl.hidden) openMenu('pause');
+    else if (!panes.main.hidden) closeMenu();
+    else { refreshMain(); showPane('main'); }
+  });
 
   // ---------- Boot ----------
   new ResizeObserver(() => layout()).observe(stage);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
+  migrateOldSave();
   startScene(store.get('sandfall.scene', 0), true);
+  openMenu('title');
 
   // Autosave every few seconds while something is changing, and whenever the
   // app is hidden or closed (switching apps, locking the phone, closing the tab).
   setInterval(() => { if (saveSignature() !== lastSaveSig) saveNow(); }, 3000);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return;
+    saveNow();
+    if (!state.complete) openMenu('pause'); // come back to a paused game, not one that ran without you
+  });
   window.addEventListener('pagehide', saveNow);
 
   let last = performance.now();
@@ -1820,11 +1967,12 @@
     last = now;
     state.timeScale += (state.fastTarget - state.timeScale) * Math.min(1, real * 6); // smooth ramp
     const dt = real * api.speed * state.timeScale;
-    step(dt);
+    if (state.paused) updateAudio(0, real); // let the pouring sound fade out
+    else step(dt);
     draw();
     requestAnimationFrame(frame);
   }
-  const api = { state, layout: L, startScene, speed: 1, tapYard, tapTrack, tapSiding, trackCount };
+  const api = { state, layout: L, startScene, speed: 1, tapYard, tapTrack, tapSiding, trackCount, openMenu, closeMenu };
   window.sandfall = api;
   requestAnimationFrame(frame);
 })();

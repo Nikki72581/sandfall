@@ -5,11 +5,15 @@
  * else (scripts, styles, icons, fonts) is served from the cache straight
  * away and quietly refreshed in the background, so it's fast and current.
  * Bump VERSION to force every file to be fetched fresh.
+ *
+ * RELEASES: index.html loads game.js, style.css and pwa.js with a ?v= number.
+ * Raise that number (here and in index.html) whenever those files change, so
+ * a new page can never run with an old cached script.
  */
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = `sandfall-${VERSION}`;
 const CORE = [
-  '/', '/index.html', '/style.css', '/game.js', '/pwa.js',
+  '/', '/index.html', '/style.css?v=3', '/game.js?v=3', '/pwa.js?v=3',
   '/manifest.webmanifest', '/favicon.svg',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/icon.svg',
 ];

@@ -8,7 +8,9 @@ A calm sand-sorting puzzle. Each scene is a landscape made of 21,600 grains of s
 - **Collecting sand:** each cart opens a small gate under itself as it passes. Grains of its color pour through in a stream, and the sand above collapses into a funnel. Full carts leave the track.
 - **Sidings:** tap a cart on the track to park it on a siding, and tap it again to send it back out. When every siding is full, tapping a track cart sends it back to its old spot in the yard, so you can never get stuck.
 
-**Saving:** progress saves automatically every few seconds and whenever you switch away or close the game, so reopening picks up exactly where you left off. Restart (↻) or finishing a scene clears that scene's save.
+**Menu:** the game opens on a title screen (Play / Continue, Scenes, Settings, New game). The pause button (top left) or Esc pauses the game and opens the same menu, with Resume and Restart scene. Switching away from the app also pauses it.
+
+**Saving:** progress saves automatically every few seconds and whenever you switch away or close the game, so reopening picks up exactly where you left off. Each scene keeps its own save, so you can switch scenes from the menu without losing your place. Restart scene or finishing a scene clears that scene's save.
 
 **Fast forward:** press and hold any empty spot on the board to run the game at 3x speed; let go to ease back to normal.
 
@@ -27,6 +29,7 @@ How it works:
 - `sw.js` is a service worker: a small script the browser keeps running in the background. It caches the game's files so it loads with no connection. The page is always fetched fresh when you're online, so new deploys show up on the next launch.
 - `pwa.js` registers the service worker and shows the install button (the browser's own prompt on Android and desktop, step-by-step instructions on iPhone, which has no install prompt).
 - `vercel.json` makes sure browsers always check for a new `sw.js` instead of caching an old one.
+- **When releasing a change:** `index.html` loads `game.js`, `style.css` and `pwa.js` with a `?v=` number. Raise it (in `index.html` and in the file list in `sw.js`) whenever those files change, so installed copies never mix a new page with an old cached script.
 - Icons are in `icons/` (`icon.svg` is the source; the PNGs are rendered from it).
 
 Service workers only run over https (or on localhost), so offline mode works on the Vercel site, not when opening `index.html` directly from disk.

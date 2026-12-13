@@ -9,6 +9,8 @@
   --sheen: rgba(255, 255, 255, 0.5);
   --hover: rgba(60, 58, 54, 0.06);
   --backdrop: radial-gradient(ellipse at 50% 30%, #2c2830 0%, #1d1b20 60%, #141216 100%);
+  --veil: rgba(248, 241, 231, 0.9);
+  --btn-line: #d9ccb9;
   color-scheme: light;
 }
 
@@ -25,6 +27,8 @@
   --sheen: rgba(255, 240, 215, 0.05);
   --hover: rgba(255, 245, 230, 0.08);
   --backdrop: radial-gradient(ellipse at 50% 30%, #1a181b 0%, #0f0e10 60%, #09080a 100%);
+  --veil: rgba(32, 29, 26, 0.92);
+  --btn-line: #4a433b;
   color-scheme: dark;
 }
 
@@ -46,6 +50,7 @@ body {
 }
 
 .card {
+  position: relative;
   width: min(460px, 100vw);
   height: min(940px, 100dvh);
   background:
@@ -165,3 +170,74 @@ h1 {
 .steps { text-align: left; margin: 14px 0 20px; padding-left: 22px; font-size: 17px; line-height: 1.4; color: var(--ink); }
 .steps li { margin: 6px 0; }
 .steps svg { vertical-align: -2px; }
+
+/* ---------- Main menu / pause ---------- */
+.menu {
+  position: absolute; inset: 0; z-index: 5;
+  display: grid; place-items: center;
+  padding: calc(20px + env(safe-area-inset-top)) 24px calc(20px + env(safe-area-inset-bottom));
+  background: var(--veil);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  border-radius: inherit;
+  animation: fade 0.35s ease;
+}
+.menu[hidden], .menu-pane[hidden], .menu-btn[hidden] { display: none; }
+.menu-pane {
+  width: min(300px, 100%);
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  animation: rise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.menu-logo {
+  width: 76px; height: 76px; border-radius: 18px;
+  box-shadow: 0 10px 26px rgba(70, 50, 30, 0.22), 0 0 0 1px var(--line);
+}
+.menu-title { font-weight: 600; font-size: 34px; letter-spacing: 0.3em; margin: 16px -0.3em 0 0; line-height: 1.1; }
+.menu-tag, .menu-eyebrow { font-size: 11px; letter-spacing: 0.18em; color: var(--muted); font-weight: 700; margin-top: 6px; }
+.menu-eyebrow { margin: 0 0 14px; font-size: 12px; }
+.menu-buttons { display: flex; flex-direction: column; gap: 10px; width: 100%; margin-top: 26px; }
+.menu-btn {
+  font: inherit; font-weight: 700; letter-spacing: 0.16em; font-size: 13px;
+  color: var(--ink); background: transparent;
+  border: 1.5px solid var(--btn-line); border-radius: 999px;
+  padding: 12px 18px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  transition: background 0.2s, border-color 0.2s, transform 0.1s;
+}
+.menu-btn:hover { background: var(--hover); }
+.menu-btn:active { transform: scale(0.98); }
+.menu-btn.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); padding: 13px 18px; }
+.menu-btn.primary small { color: var(--paper); opacity: 0.75; }
+.menu-btn small { font-size: 11px; letter-spacing: 0.08em; font-weight: 600; color: var(--muted); }
+.menu-btn.quiet { border-color: transparent; color: var(--muted); font-size: 12px; padding: 8px; }
+.menu-btn.back { margin-top: 18px; width: 100%; }
+
+/* Scene list */
+.scene-list { list-style: none; width: 100%; max-height: min(52vh, 420px); overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.scene-list button {
+  width: 100%; font: inherit; color: var(--ink); text-align: left; cursor: pointer;
+  display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 10px;
+  padding: 10px 14px; border-radius: 14px;
+  background: var(--frame); border: 1.5px solid var(--line);
+}
+.scene-list button:hover { border-color: var(--btn-line); }
+.scene-list button.current { border-color: var(--ink); }
+.scene-num { font-weight: 700; font-size: 18px; color: var(--muted); }
+.scene-name { font-weight: 700; font-size: 17px; }
+.scene-status { font-size: 11px; letter-spacing: 0.1em; font-weight: 700; color: var(--muted); }
+.scene-status.done { color: #6f9a8e; }
+
+/* Settings */
+.setting { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.setting-label { font-weight: 700; font-size: 17px; }
+.seg { display: inline-flex; border: 1.5px solid var(--btn-line); border-radius: 999px; padding: 2px; }
+.seg button {
+  font: inherit; font-weight: 700; font-size: 11px; letter-spacing: 0.12em;
+  border: none; background: transparent; color: var(--muted);
+  padding: 6px 11px; border-radius: 999px; cursor: pointer;
+}
+.seg button.on { background: var(--ink); color: var(--paper); }
+.setting-note { font-size: 14px; color: var(--muted); margin-top: 10px; }
+
+/* Confirm */
+.confirm-title { font-weight: 600; font-size: 26px; line-height: 1.2; }
+.confirm-text { color: var(--muted); font-size: 17px; margin-top: 8px; }
