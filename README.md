@@ -8,6 +8,8 @@ A calm sand-sorting puzzle. Each scene is a landscape made of 21,600 grains of s
 - **Collecting sand:** each cart opens a small gate under itself as it passes. Grains of its color pour through in a stream, and the sand above collapses into a funnel. Full carts leave the track.
 - **Sidings:** tap a cart on the track to park it on a siding, and tap it again to send it back out. When every siding is full, tapping a track cart sends it back to its old spot in the yard, so you can never get stuck.
 
+**Fast forward:** press and hold any empty spot on the board to run the game at 3x speed; let go to ease back to normal.
+
 **Dark mode:** the moon/sun button in the header switches between light and dark. Until you pick one, the game follows your device's setting, and your choice is remembered.
 
 Plain HTML, CSS and JavaScript. It needs no build step and no dependencies.

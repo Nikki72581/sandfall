@@ -372,7 +372,7 @@
     carts: [], yard: null, yardW: 0, yardH: 0, hover: null,
     sidings: [], ringPhase: 0,
     particles: [], fx: [], total: 0, collected: 0, cartsFilled: 0,
-    complete: false, lastPct: -1, flow: 0, time: 0,
+    complete: false, lastPct: -1, flow: 0, time: 0, timeScale: 1, fastTarget: 1,
   };
   const L = {}; // layout, in CSS pixels
 
@@ -505,25 +505,36 @@
     L.frameW = L.picW + 12; L.frameH = L.picH + 12;
     L.picX = L.frameX + 6; L.picY = L.frameY + 6;
 
-    // Track: a top-down lane. Carts ride it in the same shape they have in
-    // the yard (a little smaller), so a 3-cell cart is 1.5x a 2-cell one.
+    // Track and yard. Track carts use the yard's own cell size, so a cart is
+    // exactly the same size on the track as in the yard. The lane height
+    // depends on that size and the yard gets what's left, so settle the two
+    // together over a few passes.
     L.trackX0 = L.frameX - 2; L.trackX1 = L.frameX + L.frameW + 2;
     L.trackLen = L.trackX1 - L.trackX0;
     L.tunW = 24;                                      // tunnel hood over each end of the lane
-    L.gt = 34;                                        // one cart cell on the track (close to the yard's)
-    L.xOff = 1.5 * L.gt + 4;                          // so carts start and end inside a tunnel
-    L.ringVisible = L.trackLen + 2 * L.xOff;
-    L.ringLen = L.ringVisible * 1.25;
-    // Carts are spaced by their real lengths; make sure five of the longest still fit.
-    L.gt = Math.min(L.gt, (L.ringLen / TRACK_CAP - 12) / 3);
-    L.laneH = L.gt + 6;
-    L.trackY = L.frameY + L.frameH + 14 + L.laneH / 2; // centre line of the lane
-    L.pillY = L.trackY + L.laneH / 2 + 24;
-
-    // Yard
-    const yardTop = L.pillY + 22;
     const yardBottom = H - sidingH - 10;
-    const g = Math.max(18, Math.floor(Math.min((W - 40) / state.yardW, (yardBottom - yardTop - 16) / state.yardH, 50)));
+    const placeLane = (gt) => {
+      L.gt = gt;
+      L.xOff = 1.5 * gt + 4;                          // so carts start and end inside a tunnel
+      L.ringVisible = L.trackLen + 2 * L.xOff;
+      // a loop long enough for five of the longest carts end to end
+      L.ringLen = Math.max(L.ringVisible * 1.25, TRACK_CAP * (3 * gt + 12));
+      L.laneH = gt + 6;
+      L.trackY = L.frameY + L.frameH + 14 + L.laneH / 2; // centre line of the lane
+      L.pillY = L.trackY + L.laneH / 2 + 24;
+      return L.pillY + 22;                            // top of the yard
+    };
+    const yardCell = (yardTop) =>
+      Math.max(18, Math.floor(Math.min((W - 40) / state.yardW, (yardBottom - yardTop - 16) / state.yardH, 50)));
+    let g = 34;
+    for (let pass = 0; pass < 4; pass++) {
+      const next = yardCell(placeLane(g));
+      if (next === g) break;
+      g = next;
+    }
+    const yardTop = placeLane(g);
+    g = Math.min(g, yardCell(yardTop));
+    L.gt = g;
     L.g = g;
     L.yardW = g * state.yardW; L.yardH = g * state.yardH;
     L.yardX = Math.round((W - L.yardW) / 2);
@@ -585,11 +596,30 @@
     return null;
   }
 
+  // Press and hold an empty spot to fast-forward; let go to ease back.
+  const FAST_FORWARD = 3;
+  let holdId = null;
+  function endHold(e) {
+    if (holdId === null || (e && e.pointerId !== undefined && e.pointerId !== holdId)) return;
+    holdId = null;
+    state.fastTarget = 1;
+  }
+  canvas.addEventListener('pointerup', endHold);
+  canvas.addEventListener('pointercancel', endHold);
+  canvas.addEventListener('lostpointercapture', endHold);
+  window.addEventListener('blur', () => endHold());
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault()); // no long-press menu
+
   canvas.addEventListener('pointerdown', (e) => {
     initAudio();
     if (state.complete) return;
     const hit = hitTest(...pointerPos(e));
-    if (!hit) return;
+    if (!hit) {
+      holdId = e.pointerId;
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* older browsers */ }
+      state.fastTarget = FAST_FORWARD;
+      return;
+    }
     if (hit.kind === 'siding') tapSiding(hit.c);
     else if (hit.kind === 'track') tapTrack(hit.c);
     else tapYard(hit.c);
@@ -1039,6 +1069,11 @@
   function setHint() {
     if (performance.now() < hintFlashUntil) return;
     hintEl.classList.remove('flash');
+    if (state.fastTarget > 1) {
+      const t = 'FAST FORWARD · LET GO TO SLOW DOWN';
+      if (hintEl.textContent !== t) hintEl.textContent = t;
+      return;
+    }
     const onTrack = state.carts.filter((c) => c.state === 'track');
     const jammed = onTrack.length >= TRACK_CAP && !onTrack.some((c) => roleExposed(c.role));
     const anyOut = onTrack.length || state.carts.some((c) => c.state === 'queued');
@@ -1178,6 +1213,18 @@
     }
     ctx.fillStyle = T.pillText; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillText(txt, px + 12 + TRACK_CAP * 7 + 4, L.pillY + 1);
+    // while fast-forwarding, a small double arrow beside the pill
+    const ff = clamp((state.timeScale - 1) / (3 - 1), 0, 1);
+    if (ff > 0.05) {
+      ctx.save();
+      ctx.globalAlpha = ff;
+      ctx.fillStyle = T.dotOn;
+      const fx = px + w + 8, fy = L.pillY;
+      for (const o of [0, 7]) {
+        ctx.beginPath(); ctx.moveTo(fx + o, fy - 5); ctx.lineTo(fx + o + 7, fy); ctx.lineTo(fx + o, fy + 5); ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 
   // A clean rounded portal over each end of the lane, with a dark opening
@@ -1650,8 +1697,10 @@
 
   let last = performance.now();
   function frame(now) {
-    const dt = Math.min(0.05, (now - last) / 1000) * api.speed;
+    const real = Math.min(0.05, (now - last) / 1000);
     last = now;
+    state.timeScale += (state.fastTarget - state.timeScale) * Math.min(1, real * 6); // smooth ramp
+    const dt = real * api.speed * state.timeScale;
     step(dt);
     draw();
     requestAnimationFrame(frame);
