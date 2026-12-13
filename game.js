@@ -2369,8 +2369,15 @@
   }
   // A soft pulsing outline around whatever the current step points at.
   function drawCoachHighlight() {
-    if (tut.step < 0 || !tut.target || state.paused) return;
-    const t = tut.target, pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
+    if (state.paused) return;
+    if (tut.step >= 0 && tut.target) drawHighlightBox(tut.target);
+    if (hint.cart && performance.now() < hint.until) {
+      const b = hintBox();
+      if (b) drawHighlightBox(b);
+    }
+  }
+  function drawHighlightBox(t) {
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
     ctx.save();
     ctx.strokeStyle = T === THEMES.dark ? 'rgba(255,240,215,0.9)' : 'rgba(60,58,54,0.85)';
     ctx.lineWidth = 2;
@@ -2381,6 +2388,51 @@
     ctx.stroke();
     ctx.restore();
   }
+
+  // ---------- Hint button ----------
+  // Points at one useful move for a few seconds, then cools down briefly.
+  const HINT_SHOW = 4500, HINT_COOLDOWN = 6000;
+  const hint = { cart: null, kind: '', until: 0 };
+  const hintBtn = $('hintBtn');
+  function findHint() {
+    const room = trackCount() < TRACK_CAP;
+    const onTrack = state.carts.filter((c) => c.state === 'track');
+    const visible = onTrack.filter((c) => c.ring <= L.ringVisible - 20);
+    // 1) the track is full and nothing on it can collect: park one
+    if (!room && !onTrack.some((c) => c.reserved < c.cap && roleExposed(c.role))) {
+      const c = visible.find((k) => !roleExposed(k.role)) || visible[0];
+      if (c) return { cart: c, kind: 'track', text: 'THE TRACK IS JAMMED · TAP THIS CART TO PARK IT' };
+    }
+    if (room) {
+      // 2) a parked cart whose color has reached the bottom: send it back out
+      const parked = state.sidings.find((c) => c && c.state === 'siding' && roleExposed(c.role));
+      if (parked) return { cart: parked, kind: 'siding', text: 'ITS COLOR IS AT THE BOTTOM NOW · TAP TO SEND IT OUT' };
+      // 3) a free yard cart whose color is at the bottom
+      const free = state.carts.filter((c) => c.state === 'yard' && freeToLeave(c));
+      const match = free.find((c) => roleExposed(c.role));
+      if (match) return { cart: match, kind: 'yard', text: 'THIS CART\'S COLOR IS AT THE BOTTOM · TAP IT' };
+      if (free.length) return { cart: free[0], kind: 'yard', text: 'NOTHING FREE MATCHES YET · THIS ONE CAN GET THINGS MOVING' };
+    }
+    // 4) things are working: suggest speeding up
+    return { cart: null, kind: '', text: 'ALL GOOD · HOLD AN EMPTY SPOT TO SPEED THINGS UP' };
+  }
+  function hintBox() {
+    const c = hint.cart;
+    if (!c) return null;
+    if (hint.kind === 'yard' && c.state === 'yard') { const [x, y] = yardCenter(c); return { ...cartBox(c, L.g), x, y }; }
+    if (hint.kind === 'track' && c.state === 'track') return { ...cartBox({ ...c, dir: 1 }, L.gt), x: c.x, y: c.y };
+    if (hint.kind === 'siding' && c.state === 'siding') { const [x, y] = sidingCenter(c.siding); return { x, y, w: L.sidingW + 4, h: L.sidingH }; }
+    hint.until = 0; // the player already made the move
+    return null;
+  }
+  hintBtn.addEventListener('click', () => {
+    if (state.complete) return;
+    const h = findHint();
+    hint.cart = h.cart; hint.kind = h.kind; hint.until = performance.now() + HINT_SHOW;
+    flashHint(h.text);
+    hintBtn.classList.add('cooling');
+    setTimeout(() => hintBtn.classList.remove('cooling'), HINT_COOLDOWN);
+  });
 
   // ---------- Main menu & pause ----------
   // One menu serves as the title screen at launch and the pause screen
@@ -2584,7 +2636,7 @@
     draw();
     requestAnimationFrame(frame);
   }
-  const api = { state, tut, startTutorial, layout: L, thumb: (i) => sceneThumb(i), title: (i) => sceneTitle(i), startScene, speed: 1, tapYard, tapTrack, tapSiding, trackCount, openMenu, closeMenu };
+  const api = { state, tut, hint, findHint, startTutorial, layout: L, thumb: (i) => sceneThumb(i), title: (i) => sceneTitle(i), startScene, speed: 1, tapYard, tapTrack, tapSiding, trackCount, openMenu, closeMenu };
   window.sandfall = api;
   requestAnimationFrame(frame);
 })();

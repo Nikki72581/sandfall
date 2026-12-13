@@ -11,6 +11,8 @@ There are six landscapes, each with its own palette: **River Valley** (a winding
 - **Collecting sand:** each cart opens a small gate under itself as it passes. Grains of its color pour through in a stream, and the sand above collapses into a funnel. Full carts leave the track.
 - **Sidings:** tap a cart on the track to park it on a siding, and tap it again to send it back out. When every siding is full, tapping a track cart sends it back to its old spot in the yard, so you can never get stuck.
 
+**Hint:** the lightbulb (top left) points at one useful move for a few seconds: a free cart whose color is at the bottom, a parked cart that can go back out, or a cart to park when the track is jammed. It then rests for a few seconds before you can ask again.
+
 **First-time walkthrough:** on a new player's first scene, a bubble points at what to do (tap a cart, watch it fill, park one on a siding, hold to fast-forward) and moves on as you do each step. Skip it any time; replay it from Settings → Show tutorial.
 
 **Menu:** the game opens on a title screen (Play / Continue, Scenes, Settings, New game). The pause button (top left) or Esc pauses the game and opens the same menu, with Resume and Restart scene. Switching away from the app also pauses it.
@@ -30,8 +32,8 @@ Plain HTML, CSS and JavaScript. It needs no build step and no dependencies.
 ## Install it as an app
 Sandfall is a Progressive Web App (PWA): you can install it from the browser and it then opens from its own icon, full screen and offline.
 
-- **iPhone / iPad (Safari):** tap the install button (down arrow) in the top-left, or tap Share → **Add to Home Screen** → **Add**.
-- **Android, Chrome or Edge on a computer:** tap the install button, or use the install icon in the address bar.
+- **iPhone / iPad (Safari):** tap **Install app** in the main menu, or tap Share → **Add to Home Screen** → **Add**.
+- **Android, Chrome or Edge on a computer:** tap **Install app** in the main menu, or use the install icon in the address bar.
 
 How it works:
 - `manifest.webmanifest` tells the browser the app's name, icons, colors and that it should open full screen (`"display": "standalone"`).

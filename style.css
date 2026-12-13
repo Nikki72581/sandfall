@@ -297,3 +297,6 @@ h1 {
 .coach-skip { background: none; color: var(--muted); font-size: 10px; padding: 6px 0; }
 .coach-next { background: var(--ink); color: var(--paper); font-size: 11px; padding: 7px 14px; border-radius: 999px; }
 .coach-next[hidden] { display: none; }
+
+/* Hint button cooldown */
+.icon-btn.cooling { opacity: 0.35; pointer-events: none; }
