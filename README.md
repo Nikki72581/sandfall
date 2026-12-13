@@ -10,6 +10,8 @@ A calm sand-sorting puzzle. Each scene is a landscape made of 21,600 grains of s
 
 **Menu:** the game opens on a title screen (Play / Continue, Scenes, Settings, New game). The pause button (top left) or Esc pauses the game and opens the same menu, with Resume and Restart scene. Switching away from the app also pauses it.
 
+**Scenes gallery:** Scenes in the menu shows your collection: every finished picture (replay any of them), the scene you're on with its progress, and the next locked one. Thumbnails are drawn from each scene's seed, so they take no storage.
+
 **Saving:** progress saves automatically every few seconds and whenever you switch away or close the game, so reopening picks up exactly where you left off. Each scene keeps its own save, so you can switch scenes from the menu without losing your place. Restart scene or finishing a scene clears that scene's save.
 
 **Fast forward:** press and hold any empty spot on the board to run the game at 3x speed; let go to ease back to normal.

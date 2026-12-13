@@ -403,15 +403,36 @@
     picDirty = true;
   }
 
+  // A scene's finished picture, grain by grain (role * SHADES + shade + 1),
+  // plus the random stream that goes on to plan its carts. Used by the game
+  // and by the gallery thumbnails, so both always show the same picture.
+  function buildPicture(index) {
+    const pal = PALETTES[index % PALETTES.length];
+    const seed = 2024 + index * 7919;
+    const { grid, tone, sun } = generatePicture(seed);
+    const rng = mulberry32(seed ^ 0x5bd1e995);
+    const values = new Uint8Array(COLS * ROWS);
+    for (let i = 0; i < COLS * ROWS; i++) {
+      const shade = clamp(Math.round(tone[i] * (SHADES - 1) + (rng() - 0.5) * 2.6), 0, SHADES - 1);
+      values[i] = grid[i] * SHADES + shade + 1;
+    }
+    return { pal, sun, values, rng };
+  }
+  function paletteRGB32(pal) {
+    const out = new Uint32Array(pal.colors.length * SHADES);
+    pal.colors.forEach(([, hex], ri) => SHADE_STEPS.forEach((a, si) => {
+      const [r, g, b] = mixRGB(hex, a);
+      out[ri * SHADES + si] = ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
+    }));
+    return out;
+  }
+
   function startScene(index, resume = false) {
     state.scene = index;
     store.set('sandfall.scene', index);
-    const pal = PALETTES[index % PALETTES.length];
+    const { pal, sun, values, rng } = buildPicture(index);
     state.palette = pal;
-    const seed = 2024 + index * 7919;
-    const { grid, tone, sun } = generatePicture(seed);
     state.sun = sun;
-    const rng = mulberry32(seed ^ 0x5bd1e995);
 
     state.shades = [];
     state.rgb32 = new Uint32Array(pal.colors.length * SHADES);
@@ -428,10 +449,7 @@
     state.dark = pal.colors.map(([, h]) => mix(h, luminance(h) > 0.75 ? -0.32 : -0.22));
     state.tint = pal.colors.map(([, h]) => mix(h, luminance(h) > 0.75 ? 0.35 : 0.72));
 
-    for (let i = 0; i < COLS * ROWS; i++) {
-      const shade = clamp(Math.round(tone[i] * (SHADES - 1) + (rng() - 0.5) * 2.6), 0, SHADES - 1);
-      state.grid[i] = grid[i] * SHADES + shade + 1;
-    }
+    state.grid.set(values);
     state.moving.fill(0);
     state.dirty = true;
     state.stepAcc = 0;
@@ -1875,31 +1893,77 @@
     closeMenu();
   }
 
+  // ---------- Scene gallery ----------
+  // Thumbnails are drawn from each scene's seed on demand (and kept for the
+  // session), so finished pictures cost no storage and always match the game.
+  const thumbCache = new Map();
+  function sceneThumb(index) {
+    if (thumbCache.has(index)) return thumbCache.get(index);
+    const { pal, values } = buildPicture(index);
+    const rgb = paletteRGB32(pal);
+    const c = document.createElement('canvas');
+    c.width = COLS; c.height = ROWS;
+    const cx = c.getContext('2d');
+    const img = cx.createImageData(COLS, ROWS);
+    const px = new Uint32Array(img.data.buffer);
+    for (let i = 0; i < values.length; i++) px[i] = rgb[values[i] - 1];
+    cx.putImageData(img, 0, 0);
+    const url = c.toDataURL();
+    thumbCache.set(index, url);
+    return url;
+  }
+  const LOCK_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+
   function buildSceneList() {
     const list = $('sceneList');
     list.innerHTML = '';
     const done = new Set(store.get('sandfall.completed', []));
     const unlocked = Math.max(store.get('sandfall.unlocked', 0), state.scene, ...[...done].map((d) => d + 1));
-    for (let i = 0; i <= unlocked; i++) {
-      const li = document.createElement('li');
-      const b = document.createElement('button');
+    $('galleryCount').textContent = done.size
+      ? `${done.size} ${done.size === 1 ? 'PICTURE' : 'PICTURES'} FINISHED`
+      : 'FINISH A SCENE TO START YOUR COLLECTION';
+    for (let i = 0; i <= unlocked + 1; i++) {
+      const locked = i > unlocked;
+      const isDone = done.has(i), current = i === state.scene;
+      const f = current ? state.collected / state.total : savedProgress(i);
       let status;
-      if (i === state.scene) status = `PLAYING${state.collected ? ` · ${Math.floor((state.collected / state.total) * 100)}%` : ''}`;
-      else if (done.has(i)) status = '✓ DONE';
-      else {
-        const f = savedProgress(i);
-        status = f > 0 ? `${Math.floor(f * 100)}%` : 'NEW';
-      }
-      b.className = i === state.scene ? 'current' : '';
-      b.innerHTML = `<span class="scene-num">${i + 1}</span><span class="scene-name"></span><span class="scene-status${done.has(i) && i !== state.scene ? ' done' : ''}"></span>`;
-      b.querySelector('.scene-name').textContent = sceneName(i);
-      b.querySelector('.scene-status').textContent = status;
-      b.addEventListener('click', () => goToScene(i));
-      li.appendChild(b);
-      list.appendChild(li);
+      if (locked) status = 'LOCKED';
+      else if (current) status = `PLAYING${f > 0 ? ` · ${Math.floor(f * 100)}%` : ''}`;
+      else if (f > 0) status = `${Math.floor(f * 100)}%`;
+      else if (isDone) status = 'FINISHED · PLAY AGAIN';
+      else status = 'NEW';
+
+      const b = document.createElement('button');
+      b.className = 'tile' + (isDone ? ' done' : '') + (current ? ' current' : '') + (locked ? ' locked' : '');
+      b.setAttribute('aria-label', `Scene ${i + 1}, ${sceneName(i)}, ${status.toLowerCase()}`);
+      b.innerHTML = `
+        <span class="tile-img">
+          <img alt="" class="loading" data-scene="${i}" />
+          ${isDone ? '<span class="tile-badge" aria-hidden="true">✓</span>' : ''}
+          ${locked ? `<span class="tile-lock">${LOCK_SVG}</span>` : ''}
+          ${!locked && f > 0 ? `<span class="tile-bar"><i style="width:${Math.max(3, f * 100)}%"></i></span>` : ''}
+        </span>
+        <span class="tile-name"><b>${i + 1}</b> ${sceneName(i)}</span>
+        <span class="tile-status">${status}</span>`;
+      b.addEventListener('click', () => {
+        if (!locked) { goToScene(i); return; }
+        $('galleryCount').textContent = `FINISH SCENE ${i} TO UNLOCK THIS ONE`;
+        b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake');
+      });
+      list.appendChild(b);
     }
     const cur = list.querySelector('.current');
-    if (cur) cur.scrollIntoView({ block: 'nearest' });
+    if (cur) requestAnimationFrame(() => cur.scrollIntoView({ block: 'nearest' }));
+    // Draw the pictures one at a time after the gallery is showing.
+    const imgs = [...list.querySelectorAll('img[data-scene]')];
+    const fill = () => {
+      const img = imgs.shift();
+      if (!img || panes.scenes.hidden) return;
+      img.src = sceneThumb(+img.dataset.scene);
+      img.classList.remove('loading');
+      setTimeout(fill, 0);
+    };
+    setTimeout(fill, 30);
   }
 
   function refreshSettings() {

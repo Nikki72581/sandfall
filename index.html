@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=3" />
+  <link rel="stylesheet" href="style.css?v=4" />
   <script>
     // Pick light or dark before the first paint so there's no flash.
     try {
@@ -82,9 +82,10 @@
         </div>
       </div>
 
-      <div class="menu-pane" id="menuScenes" hidden>
+      <div class="menu-pane wide" id="menuScenes" hidden>
         <p class="menu-eyebrow">SCENES</p>
-        <ul class="scene-list" id="sceneList"></ul>
+        <p class="gallery-count" id="galleryCount"></p>
+        <div class="gallery" id="sceneList"></div>
         <button class="menu-btn back" data-back>BACK</button>
       </div>
 
@@ -143,7 +144,7 @@
     </div>
   </div>
 
-  <script src="game.js?v=3"></script>
-  <script src="pwa.js?v=3"></script>
+  <script src="game.js?v=4"></script>
+  <script src="pwa.js?v=4"></script>
 </body>
 </html>
