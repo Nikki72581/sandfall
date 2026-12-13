@@ -1340,6 +1340,7 @@
       done.add(state.scene);
       store.set('sandfall.completed', [...done]);
       store.set('sandfall.unlocked', Math.max(store.get('sandfall.unlocked', 0), state.scene + 1));
+      endTutorial(false);
       celebrate();
       setTimeout(showComplete, 1200);
     }
@@ -1454,6 +1455,7 @@
   }
   function setHint() {
     if (performance.now() < hintFlashUntil) return;
+    if (tut.step >= 0) { hintEl.classList.remove('flash'); if (hintEl.textContent) hintEl.textContent = ''; return; }
     hintEl.classList.remove('flash');
     if (state.fastTarget > 1) {
       const t = 'FAST FORWARD · LET GO TO SLOW DOWN';
@@ -1513,6 +1515,7 @@
       ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s * (1 + p.t * 1.4));
     }
     drawFx();
+    drawCoachHighlight();
   }
 
   function drawPicture() {
@@ -2226,6 +2229,159 @@
   soundBtn.addEventListener('click', () => setMuted(!audio.muted));
   $('nextBtn').addEventListener('click', () => { initAudio(); startScene(state.scene + 1); });
 
+  // ---------- First-time walkthrough ----------
+  // Five short steps shown over the game while you play. Each one points at
+  // something and moves on by itself once you've done it (or with Next).
+  const tut = { step: -1, t: 0, target: null, start: null, held: 0 };
+  const coachEl = $('coach');
+  const freeToLeave = (c) => {
+    const [dx, dy] = DIRS[c.dir];
+    let x = c.hx + dx, y = c.hy + dy;
+    while (x >= 0 && y >= 0 && x < state.yardW && y < state.yardH) {
+      if (state.yard[y * state.yardW + x]) return false;
+      x += dx; y += dy;
+    }
+    return true;
+  };
+  const cartBox = (c, gSize) => {
+    const horiz = c.dir === 1 || c.dir === 3, g = gSize;
+    return { x: c.x, y: c.y, w: (horiz ? c.len * g : g) + 4, h: (horiz ? g : c.len * g) + 4 };
+  };
+  const TUTORIAL = [
+    { // 1: tap a cart whose color is already at the bottom, so it fills straight away
+      text: 'Tap this cart. It rolls out the way its arrow points and joins the track.',
+      next: false,
+      target() {
+        let c = tut.pick && tut.pick.state === 'yard' ? tut.pick : null;
+        if (!c) {
+          const free = state.carts.filter((k) => k.state === 'yard' && freeToLeave(k));
+          c = tut.pick = free.find((k) => roleExposed(k.role)) || free[0] || null;
+        }
+        if (!c) return null;
+        const [x, y] = yardCenter(c);
+        c.x = x; c.y = y;
+        return cartBox(c, L.g);
+      },
+      done: () => tutCounts().out > tut.base.out,
+    },
+    { // 2: watch it fill
+      text: 'As a cart passes under sand of its own color, the sand pours in.',
+      next: true,
+      target() {
+        const c = state.carts.find((k) => (k.state === 'track' || k.state === 'queued') && !k.done);
+        if (!c) return null;
+        if (c.state === 'queued') return { x: L.trackX0 + 20, y: L.trackY, w: 40, h: L.laneH + 8 };
+        return { ...cartBox({ ...c, dir: 1 }, L.gt), x: c.x, y: c.y };
+      },
+      done: () => tut.t > 2.5 && state.collected - tut.base.collected >= 40,
+    },
+    { // 3: park a cart
+      text: 'If a cart\'s color isn\'t at the bottom yet, tap it on the track to park it here.',
+      next: true,
+      target: () => ({ x: L.W / 2, y: L.sidingY + L.sidingH / 2 - 2, w: state.sidings.length * (L.sidingW + 8) + 4, h: L.sidingH + 4 }),
+      done: () => tutCounts().parked > tut.base.parked,
+    },
+    { // 4: fast-forward
+      text: 'Press and hold any empty spot to speed things up. Let go to slow down.',
+      next: true,
+      target: () => null,
+      done: () => tut.held > 0.8,
+    },
+    { // 5: wrap up
+      text: 'That\'s it! Fill every cart to finish the picture.',
+      next: true, last: true,
+      target: () => null,
+      done: () => false,
+    },
+  ];
+
+  // Each step waits for something new since it began (so a replay mid-game works).
+  function tutCounts() {
+    let out = 0, parked = 0;
+    for (const c of state.carts) {
+      if (c.state !== 'yard' && c.state !== 'bump') out++;
+      if (c.state === 'siding' || c.state === 'toSiding') parked++;
+    }
+    return { out, parked, collected: state.collected };
+  }
+  function startTutorial() {
+    tut.step = 0; tut.t = 0; tut.pick = null; tut.held = 0; tut.base = tutCounts();
+    showCoach();
+  }
+  function maybeStartTutorial() {
+    if (store.get('sandfall.tutorialDone', false) || tut.step >= 0 || state.complete) return;
+    const fresh = state.scene === 0 && !inProgress() && store.get('sandfall.completed', []).length === 0;
+    if (fresh) startTutorial();
+  }
+  function endTutorial(markDone = true) {
+    if (tut.step < 0) return;
+    tut.step = -1;
+    coachEl.hidden = true;
+    if (markDone) store.set('sandfall.tutorialDone', true);
+  }
+  function showCoach() {
+    const st = TUTORIAL[tut.step];
+    $('coachStep').textContent = `${tut.step + 1} OF ${TUTORIAL.length}`;
+    let text = st.text;
+    if (st.last && !state.symbols) text += ' Tip: turn on Color symbols in Settings if some colors are hard to tell apart.';
+    $('coachText').textContent = text;
+    $('coachNext').hidden = !st.next;
+    $('coachNext').textContent = st.last ? 'START PLAYING' : 'NEXT';
+    coachEl.hidden = false;
+  }
+  function advanceTutorial() {
+    if (tut.step < 0) return;
+    if (TUTORIAL[tut.step].last) { endTutorial(); return; }
+    tut.step++; tut.t = 0; tut.held = 0; tut.base = tutCounts();
+    showCoach();
+  }
+  $('coachNext').addEventListener('click', advanceTutorial);
+  $('coachSkip').addEventListener('click', () => endTutorial());
+
+  // Called every frame: move on when the step is done, keep the bubble by its target.
+  function updateTutorial(dt) {
+    if (tut.step < 0) return;
+    tut.t += dt;
+    if (state.fastTarget > 1) tut.held += dt; else tut.held = 0;
+    const st = TUTORIAL[tut.step];
+    if (st.done()) { advanceTutorial(); return; }
+    tut.target = st.target();
+    placeCoach(tut.target);
+  }
+  function placeCoach(t) {
+    const s = L.scale, sw = stage.clientWidth, sh = stage.clientHeight;
+    const bw = coachEl.offsetWidth, bh = coachEl.offsetHeight;
+    let left, top, cls;
+    if (!t) { // no target: float over the middle of the yard
+      left = (sw - bw) / 2; top = (L.yardY + L.yardH * 0.35) * s - bh / 2; cls = 'center';
+    } else {
+      const cx = t.x * s, topEdge = (t.y - t.h / 2) * s, botEdge = (t.y + t.h / 2) * s;
+      if (botEdge + 14 + bh < sh - 8 && t.y < L.H * 0.62) { top = botEdge + 14; cls = 'below'; }
+      else { top = topEdge - 14 - bh; cls = 'above'; }
+      left = clamp(cx - bw / 2, 8, sw - bw - 8);
+      coachEl.style.setProperty('--caret', `${clamp(cx - left, 18, bw - 18)}px`);
+    }
+    top = clamp(top, 4, sh - bh - 4);
+    if (coachEl.dataset.cls !== cls) { coachEl.classList.remove('above', 'below', 'center'); coachEl.classList.add(cls); coachEl.dataset.cls = cls; }
+    const l = `${Math.round(left)}px`, tp = `${Math.round(top)}px`;
+    if (coachEl.style.left !== l) coachEl.style.left = l;
+    if (coachEl.style.top !== tp) coachEl.style.top = tp;
+  }
+  // A soft pulsing outline around whatever the current step points at.
+  function drawCoachHighlight() {
+    if (tut.step < 0 || !tut.target || state.paused) return;
+    const t = tut.target, pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
+    ctx.save();
+    ctx.strokeStyle = T === THEMES.dark ? 'rgba(255,240,215,0.9)' : 'rgba(60,58,54,0.85)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.lineDashOffset = -performance.now() / 60;
+    const pad = 4 + pulse * 3;
+    roundRect(t.x - t.w / 2 - pad, t.y - t.h / 2 - pad, t.w + pad * 2, t.h + pad * 2, 12);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // ---------- Main menu & pause ----------
   // One menu serves as the title screen at launch and the pause screen
   // during play. While it's open the game is paused (still drawn, not run).
@@ -2371,7 +2527,8 @@
   });
 
   $('pauseBtn').addEventListener('click', () => openMenu('pause'));
-  $('mContinue').addEventListener('click', closeMenu);
+  $('mContinue').addEventListener('click', () => { closeMenu(); maybeStartTutorial(); });
+  $('mTutorial').addEventListener('click', () => { closeMenu(); startTutorial(); });
   $('mRestart').addEventListener('click', () =>
     askConfirm('Restart this scene?', 'Your progress in this scene will be lost.', 'RESTART', () => {
       clearSave();
@@ -2423,11 +2580,11 @@
     state.timeScale += (state.fastTarget - state.timeScale) * Math.min(1, real * 6); // smooth ramp
     const dt = real * api.speed * state.timeScale;
     if (state.paused) updateAudio(0, real); // let the pouring sound fade out
-    else step(dt);
+    else { step(dt); updateTutorial(real); }
     draw();
     requestAnimationFrame(frame);
   }
-  const api = { state, layout: L, thumb: (i) => sceneThumb(i), title: (i) => sceneTitle(i), startScene, speed: 1, tapYard, tapTrack, tapSiding, trackCount, openMenu, closeMenu };
+  const api = { state, tut, startTutorial, layout: L, thumb: (i) => sceneThumb(i), title: (i) => sceneTitle(i), startScene, speed: 1, tapYard, tapTrack, tapSiding, trackCount, openMenu, closeMenu };
   window.sandfall = api;
   requestAnimationFrame(frame);
 })();

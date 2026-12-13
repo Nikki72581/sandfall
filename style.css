@@ -270,3 +270,30 @@ h1 {
 /* Confirm */
 .confirm-title { font-weight: 600; font-size: 26px; line-height: 1.2; }
 .confirm-text { color: var(--muted); font-size: 17px; margin-top: 8px; }
+
+/* ---------- First-time walkthrough ---------- */
+.coach {
+  position: absolute; z-index: 3; width: min(270px, 84%);
+  background: var(--frame); color: var(--ink);
+  border-radius: 16px; padding: 12px 14px 10px;
+  box-shadow: 0 12px 30px rgba(50, 35, 20, 0.25), 0 0 0 1px var(--line);
+  pointer-events: none;                       /* taps go through to the game... */
+  transition: left 0.25s ease, top 0.25s ease, opacity 0.25s ease;
+  animation: rise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.coach[hidden] { display: none; }
+.coach::after {                                /* the little pointer */
+  content: ""; position: absolute; left: var(--caret, 50%); width: 14px; height: 14px;
+  background: var(--frame); transform: translateX(-50%) rotate(45deg);
+  box-shadow: 1px 1px 0 var(--line);
+}
+.coach.below::after { top: -7px; box-shadow: -1px -1px 0 var(--line); }
+.coach.above::after { bottom: -7px; }
+.coach.center::after { display: none; }
+.coach-step { font-size: 10px; letter-spacing: 0.16em; font-weight: 700; color: var(--muted); }
+.coach-text { font-size: 17px; line-height: 1.3; margin: 4px 0 8px; font-weight: 600; }
+.coach-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.coach-actions button { pointer-events: auto; font: inherit; font-weight: 700; letter-spacing: 0.1em; cursor: pointer; border: none; white-space: nowrap; }
+.coach-skip { background: none; color: var(--muted); font-size: 10px; padding: 6px 0; }
+.coach-next { background: var(--ink); color: var(--paper); font-size: 11px; padding: 7px 14px; border-radius: 999px; }
+.coach-next[hidden] { display: none; }

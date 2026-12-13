@@ -11,6 +11,8 @@ There are six landscapes, each with its own palette: **River Valley** (a winding
 - **Collecting sand:** each cart opens a small gate under itself as it passes. Grains of its color pour through in a stream, and the sand above collapses into a funnel. Full carts leave the track.
 - **Sidings:** tap a cart on the track to park it on a siding, and tap it again to send it back out. When every siding is full, tapping a track cart sends it back to its old spot in the yard, so you can never get stuck.
 
+**First-time walkthrough:** on a new player's first scene, a bubble points at what to do (tap a cart, watch it fill, park one on a siding, hold to fast-forward) and moves on as you do each step. Skip it any time; replay it from Settings → Show tutorial.
+
 **Menu:** the game opens on a title screen (Play / Continue, Scenes, Settings, New game). The pause button (top left) or Esc pauses the game and opens the same menu, with Resume and Restart scene. Switching away from the app also pauses it.
 
 **Scenes gallery:** Scenes in the menu shows your collection: every finished picture (replay any of them), the scene you're on with its progress, and the next locked one. Thumbnails are drawn from each scene's seed, so they take no storage.

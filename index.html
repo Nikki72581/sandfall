@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=6" />
+  <link rel="stylesheet" href="style.css?v=7" />
   <script>
     // Pick light or dark before the first paint so there's no flash.
     try {
@@ -63,6 +63,15 @@
 
     <section class="stage" id="stage">
       <canvas id="game" aria-label="Sandfall game board"></canvas>
+      <!-- First-time walkthrough: a bubble that points at what to do next -->
+      <div class="coach" id="coach" role="status" aria-live="polite" hidden>
+        <p class="coach-step" id="coachStep"></p>
+        <p class="coach-text" id="coachText"></p>
+        <div class="coach-actions">
+          <button class="coach-skip" id="coachSkip">SKIP TUTORIAL</button>
+          <button class="coach-next" id="coachNext">NEXT</button>
+        </div>
+      </div>
     </section>
 
     <p class="hint" id="hint">TAP A CART · IT ROLLS WHERE ITS ARROW POINTS</p>
@@ -109,6 +118,7 @@
             <button data-v="on">ON</button><button data-v="off">OFF</button>
           </div>
         </div>
+        <button class="menu-btn" id="mTutorial" style="margin-top:14px;width:100%">SHOW TUTORIAL</button>
         <p class="setting-note">Color symbols add a shape for each color on the carts and under the picture, for colorblind play. Appearance Auto follows your device.</p>
         <button class="menu-btn back" data-back>BACK</button>
       </div>
@@ -150,7 +160,7 @@
     </div>
   </div>
 
-  <script src="game.js?v=6"></script>
-  <script src="pwa.js?v=6"></script>
+  <script src="game.js?v=7"></script>
+  <script src="pwa.js?v=7"></script>
 </body>
 </html>
