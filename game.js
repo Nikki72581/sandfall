@@ -14,12 +14,15 @@
   'use strict';
 
   // ---------- Tuning ----------
-  const COLS = 120, ROWS = 80;         // picture size in grains
+  const COLS = 180, ROWS = 120;        // picture size in grains
   const TRACK_CAP = 5;                 // carts on the track at once
   const LAP_SECONDS = 6.5;             // time to cross the visible track
-  const PULL_RATE = 170;               // grains/sec while under matching sand
-  const FALL_SPEED = 34;               // cells/sec while a column settles
-  const CART_TARGETS = [440, 720];     // small and large cart capacity
+  const PULL_RATE = 380;               // grains/sec through a cart's gate
+  const FALL_RATE = 110;               // grain steps/sec (how fast sand falls)
+  const SLIDE_CHANCE = 0.72;           // how readily grains slide off a slope
+  const GATE = 3;                      // gate half-width under a cart, in grains
+  const GRAVITY = 1500;                // px/s² for the falling stream
+  const CART_TARGETS = [990, 1620];    // small and large cart capacity
   const YARD_COLS = 6, YARD_ROWS = 7;
   const START_SIDINGS = 3, MAX_SIDINGS = 6;
 
@@ -102,6 +105,7 @@
     return weights.length - 1;
   }
   const ease = (t) => -(Math.cos(Math.PI * t) - 1) / 2;
+  const easeOutBack = (t) => 1 + 2.4 * (t - 1) ** 3 + 1.4 * (t - 1) ** 2;
   const lerp = (a, b, t) => a + (b - a) * t;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const roleOf = (v) => (v / SHADES) | 0;
@@ -332,7 +336,9 @@
   // ---------- State ----------
   const state = {
     scene: 0, palette: null, shades: [], rgb32: null, hex: [], dark: [], tint: [], labels: [],
-    columns: [], offsets: new Float32Array(COLS), sun: { x: 0.8, y: 0.15 },
+    // grid: 0 = empty, otherwise (role * SHADES + shade) + 1
+    grid: new Uint8Array(COLS * ROWS), moving: new Uint8Array(COLS * ROWS),
+    dirty: true, stepAcc: 0, parity: 0, glint32: null, sun: { x: 0.8, y: 0.15 },
     carts: [], yard: null, yardW: 0, yardH: 0, hover: null,
     sidings: [], ringPhase: 0,
     particles: [], fx: [], total: 0, collected: 0, cartsFilled: 0,
@@ -351,12 +357,18 @@
   const ghost = document.createElement('canvas');
   ghost.width = COLS; ghost.height = ROWS;
 
-  function renderColumn(c) {
-    const col = state.columns[c], rgb = state.rgb32;
-    for (let r = 0; r < ROWS; r++) {
-      const i = ROWS - 1 - r;
-      picPx[r * COLS + c] = i < col.length ? rgb[col[i]] : 0;
+  // Copy the grain grid into the picture buffer. Grains that just moved
+  // catch the light for a few frames, which gives flowing sand its shimmer.
+  let glinting = false;
+  function renderGrid() {
+    const g = state.grid, mv = state.moving, rgb = state.rgb32, gl = state.glint32;
+    let any = false;
+    for (let i = 0; i < g.length; i++) {
+      const v = g[i];
+      if (!v) { picPx[i] = 0; continue; }
+      if (mv[i]) { mv[i]--; picPx[i] = gl[v - 1]; any = true; } else picPx[i] = rgb[v - 1];
     }
+    glinting = any;
     picDirty = true;
   }
 
@@ -372,28 +384,34 @@
 
     state.shades = [];
     state.rgb32 = new Uint32Array(pal.colors.length * SHADES);
+    state.glint32 = new Uint32Array(pal.colors.length * SHADES);
     pal.colors.forEach(([, hex], ri) => SHADE_STEPS.forEach((a, si) => {
       const [r, g, b] = mixRGB(hex, a);
       state.shades.push(`rgb(${r},${g},${b})`);
       state.rgb32[ri * SHADES + si] = ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
+      const [gr, gg, gb] = [r, g, b].map((ch) => Math.min(255, Math.round(ch + (255 - ch) * 0.1 + 3)));
+      state.glint32[ri * SHADES + si] = ((255 << 24) | (gb << 16) | (gg << 8) | gr) >>> 0;
     }));
     state.hex = pal.colors.map((c) => c[1]);
     state.labels = pal.colors.map((c) => c[0]);
     state.dark = pal.colors.map(([, h]) => mix(h, luminance(h) > 0.75 ? -0.32 : -0.22));
     state.tint = pal.colors.map(([, h]) => mix(h, luminance(h) > 0.75 ? 0.35 : 0.72));
 
-    state.columns = [];
+    for (let i = 0; i < COLS * ROWS; i++) {
+      const shade = clamp(Math.round(tone[i] * (SHADES - 1) + (rng() - 0.5) * 2.6), 0, SHADES - 1);
+      state.grid[i] = grid[i] * SHADES + shade + 1;
+    }
+    state.moving.fill(0);
+    state.dirty = true;
+    state.stepAcc = 0;
+    // The planner reasons about columns (bottom grain first).
+    const planCols = [];
     for (let c = 0; c < COLS; c++) {
       const col = [];
-      for (let r = ROWS - 1; r >= 0; r--) {
-        const i = r * COLS + c;
-        const shade = clamp(Math.round(tone[i] * (SHADES - 1) + (rng() - 0.5) * 2.6), 0, SHADES - 1);
-        col.push(grid[i] * SHADES + shade);
-      }
-      state.columns.push(col);
+      for (let r = ROWS - 1; r >= 0; r--) col.push(state.grid[r * COLS + c] - 1);
+      planCols.push(col);
     }
-    state.offsets.fill(0);
-    for (let c = 0; c < COLS; c++) renderColumn(c);
+    renderGrid();
     picCtx.putImageData(picImg, 0, 0);
     picDirty = false;
     const gctx = ghost.getContext('2d');
@@ -401,7 +419,7 @@
     gctx.drawImage(pic, 0, 0);
     state.thumb = ghost.toDataURL();
 
-    const seq = planCarts(state.columns, rng);
+    const seq = planCarts(planCols, rng);
     const { carts, cols, rows } = placeCarts(seq, rng);
     state.yardW = cols; state.yardH = rows;
     state.yard = new Array(cols * rows).fill(null);
@@ -409,6 +427,7 @@
       id: i, role: c.role, cap: c.cap, len: c.len,
       hx: c.hx, hy: c.hy, dir: c.dir, cells: c.cells,
       filled: 0, reserved: 0, acc: 0, settle: 0,
+      intro: 0.1 + (c.hy + c.hx * 0.6) * 0.045 + rng() * 0.06, // staggered drop-in
       state: 'yard', shake: 0, anim: null, ring: 0, siding: -1, x: 0, y: 0, alpha: 1,
     }));
     for (const c of state.carts) for (const [x, y] of c.cells) state.yard[y * cols + x] = c;
@@ -423,6 +442,7 @@
     state.complete = false;
     state.lastPct = -1;
     state.ringPhase = 0;
+    state.time = 0;
 
     $('sceneName').textContent = `SCENE ${index + 1} · ${pal.name.toUpperCase()}`;
     barFill.style.background = `linear-gradient(90deg, ${state.hex[1]}, ${state.hex[4]}, ${state.hex[5]})`;
@@ -440,10 +460,8 @@
     L.W = W; L.H = H; L.dpr = dpr;
 
     const sidingH = 70;
-    // Picture gets up to ~38% of the height, limited by width. Grain size is
-    // snapped to whole device pixels so the sand stays crisp.
-    const raw = Math.min((W - 24) / COLS, (H * 0.38) / ROWS);
-    const cell = Math.max(1 / dpr, Math.floor(raw * dpr) / dpr);
+    // Picture gets up to ~38% of the height, limited by width.
+    const cell = Math.min((W - 24) / COLS, (H * 0.38) / ROWS);
     L.cell = cell;
     L.picW = cell * COLS; L.picH = cell * ROWS;
     L.frameX = Math.round((W - L.picW - 12) / 2); L.frameY = 2;
@@ -451,13 +469,13 @@
     L.picX = L.frameX + 6; L.picY = L.frameY + 6;
 
     // Track
-    L.trackY = L.frameY + L.frameH + 30;              // where cart wheels sit
+    L.trackY = L.frameY + L.frameH + 38;              // where cart wheels sit
     L.trackX0 = L.frameX - 2; L.trackX1 = L.frameX + L.frameW + 2;
     L.trackLen = L.trackX1 - L.trackX0;
     L.ringVisible = L.trackLen + 60;                  // includes tunnel overlap
     L.ringLen = L.ringVisible * 1.25;
     L.gap = L.ringLen / (TRACK_CAP + 0.4);
-    L.pillY = L.trackY + 20;
+    L.pillY = L.trackY + 22;
 
     // Yard
     const yardTop = L.pillY + 26;
@@ -484,8 +502,10 @@
   const entrance = () => [L.trackX0 - 6, L.trackY];
 
   // Size of a cart drawn side-on (on the track, sidings, or in flight).
-  const sideW = (c) => (c.len === 3 ? 42 : 32);
-  const SIDE_H = 20;
+  const sideW = (c) => (c.len === 3 ? 50 : 40);
+  const SIDE_H = 23, WHEEL_R = 4.6;
+  const CART_MOUTH = WHEEL_R * 1.15 + SIDE_H * 0.75; // wheels to where sand lands
+  const sidingScale = (c) => Math.min(1, (L.sidingW - 10) / sideW(c));
 
   function yardCenter(c, extra = 0) {
     const [dx, dy] = DIRS[c.dir];
@@ -508,7 +528,7 @@
     }
     for (const c of state.carts) {
       if (c.state !== 'track' || c.ring > L.ringVisible) continue;
-      if (Math.abs(x - c.x) < sideW(c) / 2 + 6 && y > c.y - SIDE_H - 10 && y < c.y + 12) return { kind: 'track', c };
+      if (Math.abs(x - c.x) < sideW(c) / 2 + 6 && y > c.y - SIDE_H - 16 && y < c.y + 10) return { kind: 'track', c };
     }
     const gx = Math.floor((x - L.yardX) / L.g), gy = Math.floor((y - L.yardY) / L.g);
     if (gx >= 0 && gy >= 0 && gx < state.yardW && gy < state.yardH) {
@@ -537,7 +557,7 @@
 
   function trackCount() {
     return state.carts.filter((c) => ['exiting', 'flying', 'queued', 'track'].includes(c.state)
-      && !(c.state === 'flying' && c.anim.to === 'siding')).length;
+      && !(c.state === 'flying' && c.anim.to !== 'track')).length;
   }
 
   function tapYard(c) {
@@ -570,11 +590,16 @@
 
   function tapTrack(c) {
     const i = state.sidings.indexOf(null);
-    if (i < 0) { flashHint('ALL SIDINGS ARE IN USE'); return; }
+    if (i < 0) { // sidings full: roll it back to its old yard spot (always free, path still clear)
+      const [tx, ty] = yardCenter(c);
+      flyTo(c, tx, ty + SIDE_H / 2, 'yard', 1, 0.85);
+      flashHint('SIDINGS FULL · CART SENT BACK TO THE YARD');
+      return;
+    }
     state.sidings[i] = c;
     c.siding = i;
     const [tx, ty] = sidingCenter(i);
-    flyTo(c, tx, ty, 'siding');
+    flyTo(c, tx, ty, 'siding', 1, sidingScale(c));
   }
 
   function tapSiding(c) {
@@ -583,25 +608,77 @@
     state.sidings[c.siding] = null;
     c.siding = -1;
     const [ex, ey] = entrance();
-    flyTo(c, ex, ey, 'track');
+    flyTo(c, ex, ey, 'track', sidingScale(c), 1);
   }
 
-  function flyTo(c, tx, ty, to) {
-    c.anim = { t: 0, dur: 0.5, x0: c.x, y0: c.y, tx, ty, to };
+  // Arc a cart to a new spot. s0/s1 scale it on the way (sidings are
+  // smaller); morph cross-fades from the top view as it leaves the yard.
+  function flyTo(c, tx, ty, to, s0 = 1, s1 = 1, morph = false) {
+    const dur = clamp(Math.hypot(tx - c.x, ty - c.y) / 650, 0.42, 0.75);
+    c.anim = { t: 0, dur, x0: c.x, y0: c.y, tx, ty, to, s0, s1, morph };
     c.state = 'flying';
   }
 
   // ---------- Simulation ----------
-  const bottomRole = (c) => (state.columns[c].length ? roleOf(state.columns[c][0]) : -1);
+  const BOTTOM = (ROWS - 1) * COLS;
+  const gridRole = (v) => ((v - 1) / SHADES) | 0;
   function roleExposed(role) {
-    for (let c = 0; c < COLS; c++) if (bottomRole(c) === role) return true;
+    const g = state.grid;
+    for (let x = 0; x < COLS; x++) { const v = g[BOTTOM + x]; if (v && gridRole(v) === role) return true; }
     return false;
+  }
+
+  // Falling-sand automaton, like an hourglass: each grain drops straight
+  // down if it can, otherwise it may slide diagonally off the grain beneath
+  // it. Scanning bottom-up means a grain never moves twice in one pass.
+  function settlePass() {
+    const g = state.grid, mv = state.moving;
+    let moved = false;
+    state.parity ^= 1;
+    for (let y = ROWS - 2; y >= 0; y--) {
+      const ltr = ((y + state.parity) & 1) === 0;
+      const row = y * COLS;
+      for (let i = 0; i < COLS; i++) {
+        const x = ltr ? i : COLS - 1 - i;
+        const idx = row + x;
+        const v = g[idx];
+        if (!v) continue;
+        const below = idx + COLS;
+        if (!g[below]) { g[below] = v; g[idx] = 0; mv[below] = 4; moved = true; continue; }
+        const canL = x > 0 && !g[below - 1];
+        const canR = x < COLS - 1 && !g[below + 1];
+        if ((canL || canR) && Math.random() < SLIDE_CHANCE) {
+          let d = canL ? -1 : 1;
+          if (canL && canR) {
+            // slide toward the deeper hollow; otherwise flow with this pass,
+            // so neighbouring grains move together in sheets
+            const deepL = y < ROWS - 2 && !g[below + COLS - 1];
+            const deepR = y < ROWS - 2 && !g[below + COLS + 1];
+            d = deepL !== deepR ? (deepL ? -1 : 1) : (ltr ? 1 : -1);
+          }
+          g[below + d] = v; g[idx] = 0; mv[below + d] = 4; moved = true;
+        }
+      }
+    }
+    return moved;
+  }
+
+  function settle(dt) {
+    if (!state.dirty) { state.stepAcc = 0; if (glinting) renderGrid(); return; }
+    state.stepAcc += FALL_RATE * dt;
+    let moved = false, n = 0;
+    while (state.stepAcc >= 1) {
+      state.stepAcc -= 1;
+      moved = settlePass() || moved;
+      if (++n > 60) { state.stepAcc = 0; break; }
+    }
+    if (n && !moved) state.dirty = false;
+    renderGrid();
   }
 
   function step(dt) {
     state.time += dt;
-    const { offsets, columns } = state;
-    for (let c = 0; c < COLS; c++) if (offsets[c] > 0) offsets[c] = Math.max(0, offsets[c] - FALL_SPEED * dt);
+    settle(dt);
 
     const speed = L.trackLen / LAP_SECONDS;
     state.ringPhase += speed * dt;
@@ -627,7 +704,7 @@
           if (a.u >= a.end || out) {
             c.y += SIDE_H / 2; // switch to side view, anchored at the wheels
             const [ex, ey] = entrance();
-            flyTo(c, ex, ey, 'track');
+            flyTo(c, ex, ey, 'track', 0.8, 1, true);
           }
           break;
         }
@@ -636,7 +713,12 @@
           a.t += dt / a.dur;
           const t = Math.min(1, a.t), e = ease(t);
           c.x = lerp(a.x0, a.tx, e);
-          c.y = lerp(a.y0, a.ty, e) - Math.sin(Math.PI * t) * 26;
+          c.y = lerp(a.y0, a.ty, e) - Math.sin(Math.PI * t) * 30;
+          if (t >= 1 && a.to === 'yard') {
+            c.state = 'yard';
+            for (const [cx, cy] of c.cells) state.yard[cy * state.yardW + cx] = c;
+            break;
+          }
           if (t >= 1) c.state = a.to === 'siding' ? 'siding' : 'queued';
           if (t >= 1 && c.state === 'siding' && state.sidings[c.siding] !== c) c.state = 'queued';
           break;
@@ -651,7 +733,7 @@
           if (c.ring >= L.ringLen) c.ring -= L.ringLen;
           c.x = L.trackX0 - 30 + c.ring;
           c.y = L.trackY;
-          pull(c, dt, columns, offsets);
+          pull(c, dt);
           break;
         }
         case 'siding': {
@@ -672,24 +754,27 @@
     const ps = state.particles;
     for (let i = ps.length - 1; i >= 0; i--) {
       const p = ps[i];
-      p.t += dt / p.dur;
-      const tx = p.cart.x + p.jx, ty = p.cart.y - SIDE_H * 0.75;
-      if (p.t >= 1) {
+      const tx = p.cart.x + p.jx, ty = p.cart.y - CART_MOUTH;
+      p.vy += GRAVITY * dt;
+      p.y += p.vy * dt;
+      p.x += p.vx * dt;
+      p.x += (tx - p.x) * Math.min(1, dt * 7); // stay over the bucket mouth
+      p.age += dt;
+      p.t = Math.min(1, p.vy / 700);           // used to stretch fast grains
+      if (p.y >= ty || p.age > 1.2) {
         ps[i] = ps[ps.length - 1]; ps.pop();
         arrivals++;
         const c = p.cart;
         c.filled++;
         c.settle = Math.min(1, c.settle + 0.05);
         state.collected++;
-        if (Math.random() < 0.08) {
+        if (Math.random() < 0.035) {
           state.fx.push({ kind: 'dust', x: tx, y: ty, vx: (Math.random() - 0.5) * 40, vy: -15 - Math.random() * 25,
             g: 60, life: 1, dur: 0.45 + Math.random() * 0.3, size: 0.8 + Math.random(), color: p.color });
         }
         if (c.filled === c.cap) finishCart(c);
         continue;
       }
-      p.x = lerp(p.x0, tx, ease(p.t));
-      p.y = p.y0 + (ty - p.y0) * p.t * p.t;
     }
 
     // Sparkles, dust and confetti
@@ -725,33 +810,38 @@
     return true;
   }
 
-  function pull(c, dt, columns, offsets) {
+  // A cart on the track opens a small gate in the bottom of the picture.
+  // Matching grains drop through it in a thin stream, and the sand above
+  // collapses into the gap and forms a funnel, like an hourglass.
+  function pull(c, dt) {
     if (c.reserved >= c.cap) return;
-    const col = Math.floor((c.x - L.picX) / L.cell);
-    // Sand pours from the columns directly above the bucket.
-    const reach = Math.max(2, Math.round((sideW(c) * 0.36) / L.cell));
-    if (col < -reach || col > COLS + reach) { c.acc = 0; return; }
+    const gx = Math.round((c.x - L.picX) / L.cell - 0.5);
+    if (gx < -GATE || gx > COLS + GATE) { c.acc = 0; return; }
+    const g = state.grid;
     const open = [];
-    for (let k = col - reach; k <= col + reach; k++) {
-      if (k >= 0 && k < COLS && offsets[k] < 0.5 && bottomRole(k) === c.role) open.push(k);
+    for (let k = gx - GATE; k <= gx + GATE; k++) {
+      if (k < 0 || k >= COLS) continue;
+      const v = g[BOTTOM + k];
+      if (v && gridRole(v) === c.role) open.push(k);
     }
-    if (!open.length) { c.acc = 0; return; }
-    c.acc += PULL_RATE * dt;
+    if (!open.length) { c.acc = Math.min(c.acc, 1); return; }
+    c.acc = Math.min(c.acc + PULL_RATE * dt, 16);
+    const speed = L.trackLen / LAP_SECONDS;
     while (c.acc >= 1 && c.reserved < c.cap && open.length) {
-      const idx = (Math.random() * open.length) | 0;
-      const k = open[idx];
-      open.splice(idx, 1);
-      const v = columns[k].shift();
-      offsets[k] += 1;
-      renderColumn(k);
+      const i = (Math.random() * open.length) | 0;
+      const k = open[i];
+      open.splice(i, 1);
+      const v = g[BOTTOM + k];
+      g[BOTTOM + k] = 0;
+      state.dirty = true;
       c.reserved++;
       c.acc -= 1;
       state.particles.push({
-        cart: c, t: 0, dur: 0.3 + Math.random() * 0.16,
-        x0: L.picX + (k + 0.5) * L.cell, y0: L.picY + L.picH - L.cell * 0.5,
+        cart: c, age: 0, t: 0,
         x: L.picX + (k + 0.5) * L.cell, y: L.picY + L.picH,
-        jx: (Math.random() - 0.5) * sideW(c) * 0.55,
-        color: state.shades[v], size: Math.max(1.2, L.cell * 0.95),
+        vx: speed, vy: 20 + Math.random() * 40,
+        jx: (Math.random() - 0.5) * sideW(c) * 0.4,
+        color: state.shades[v - 1], size: Math.max(1.2, L.cell * 0.95),
       });
     }
   }
@@ -763,7 +853,7 @@
     c.anim = { t: 0 };
     state.cartsFilled++;
     chime(c.role);
-    sparkle(c.x, c.y - SIDE_H * 0.6, c.role, 16);
+    sparkle(c.x, c.y - CART_MOUTH, c.role, 18);
   }
 
   function sparkle(x, y, role, n) {
@@ -812,8 +902,12 @@
   function setHint() {
     if (performance.now() < hintFlashUntil) return;
     hintEl.classList.remove('flash');
-    const anyOut = state.carts.some((c) => c.state === 'track' || c.state === 'queued');
-    const text = anyOut
+    const onTrack = state.carts.filter((c) => c.state === 'track');
+    const jammed = onTrack.length >= TRACK_CAP && !onTrack.some((c) => roleExposed(c.role));
+    const anyOut = onTrack.length || state.carts.some((c) => c.state === 'queued');
+    const text = jammed
+      ? 'NO MATCHING SAND BELOW · TAP A TRACK CART TO MOVE IT'
+      : anyOut
       ? 'CARTS FILL AS THEY PASS UNDER MATCHING SAND'
       : 'TAP A CART · IT ROLLS WHERE ITS ARROW POINTS';
     if (hintEl.textContent !== text) hintEl.textContent = text;
@@ -837,13 +931,13 @@
     drawSidings();
     // Carts in motion and on the track
     ctx.save();
-    ctx.beginPath(); ctx.rect(L.trackX0, 0, L.trackLen, L.H); ctx.clip();
+    ctx.beginPath(); ctx.rect(L.trackX0 + 4, 0, L.trackLen - 8, L.H); ctx.clip();
     for (const c of state.carts) if (c.state === 'track') drawSideCart(c, c.x, c.y, 1);
     ctx.restore();
     drawTunnels();
     for (const c of state.carts) {
-      if (c.state === 'queued') drawSideCart(c, L.trackX0 + 24, L.trackY + 30, 0.85, 0.75);
-      if (c.state === 'flying' || c.state === 'leaving') drawSideCart(c, c.x, c.y, c.alpha);
+      if (c.state === 'flying') drawFlying(c);
+      if (c.state === 'leaving') drawSideCart(c, c.x, c.y, c.alpha, 1 + 0.12 * ease(Math.min(1, c.anim.t * 2)));
       if (c.state === 'exiting') drawTopCart(c, c.x, c.y);
     }
     // Falling grains, stretched a little as they speed up
@@ -856,7 +950,6 @@
   }
 
   function drawPicture() {
-    const { dpr, cell } = L;
     // Frame
     ctx.save();
     ctx.shadowColor = 'rgba(90,70,40,0.16)'; ctx.shadowBlur = 26; ctx.shadowOffsetY = 9;
@@ -878,17 +971,7 @@
     ctx.globalAlpha = 1;
 
     if (picDirty) { picCtx.putImageData(picImg, 0, 0); picDirty = false; }
-    const { offsets } = state;
-    let settled = true;
-    for (let c = 0; c < COLS; c++) if (offsets[c] > 0) { settled = false; break; }
-    if (settled) {
-      ctx.drawImage(pic, L.picX, L.picY, L.picW, L.picH);
-    } else {
-      for (let c = 0; c < COLS; c++) {
-        const y = Math.round((L.picY - offsets[c] * cell) * dpr) / dpr;
-        ctx.drawImage(pic, c, 0, 1, ROWS, L.picX + c * cell, y, cell, L.picH);
-      }
-    }
+    ctx.drawImage(pic, L.picX, L.picY, L.picW, L.picH);
     ctx.imageSmoothingEnabled = true;
 
     // Warm light from the sun, and a soft vignette.
@@ -956,7 +1039,7 @@
     for (const [x, flip] of [[L.trackX0, 1], [L.trackX1, -1]]) {
       ctx.save();
       ctx.translate(x, L.trackY);
-      ctx.scale(flip, 1);
+      ctx.scale(flip * 1.25, 1.25);
       ctx.beginPath();
       ctx.moveTo(-16, 9);
       ctx.bezierCurveTo(-16, -30, 14, -34, 16, 9);
@@ -982,6 +1065,17 @@
       }
       ctx.restore();
     }
+    // Carts waiting to roll out of the left tunnel
+    const waiting = state.carts.filter((c) => c.state === 'queued');
+    if (waiting.length) {
+      const bx = L.trackX0, by = L.trackY - 50;
+      ctx.beginPath(); ctx.arc(bx, by, 8, 0, Math.PI * 2);
+      ctx.fillStyle = state.hex[waiting[0].role]; ctx.fill();
+      ctx.strokeStyle = '#fffdf9'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.font = `700 11px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = luminance(state.hex[waiting[0].role]) > 0.6 ? '#4b4741' : '#fffdf9';
+      ctx.fillText(String(waiting.length), bx, by + 0.5);
+    }
   }
 
   function drawYard() {
@@ -997,7 +1091,19 @@
     for (const c of state.carts) {
       if (c.state === 'yard') {
         const [x, y] = yardCenter(c);
+        const p = clamp((state.time - c.intro) / 0.45, 0, 1);
+        if (p <= 0) continue;
         const s = c.shake > 0 ? Math.sin(c.shake * 60) * 2.5 * (c.shake / 0.35) : 0;
+        if (p < 1) {
+          // drop in with a little overshoot
+          const k = easeOutBack(p);
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, p * 2.5);
+          ctx.translate(x, y - (1 - p) * 10); ctx.scale(k, k); ctx.translate(-x, -y);
+          drawTopCart(c, x, y);
+          ctx.restore();
+          continue;
+        }
         drawTopCart(c, x + s, y, state.hover === c);
       } else if (c.state === 'bump') {
         const u = c.anim.dist * Math.sin(Math.PI * Math.min(1, c.anim.t));
@@ -1007,128 +1113,196 @@
     }
   }
 
-  // Cart from above: colored body, light bin, arrow showing its direction.
+  // Cart from above: wheels at the corners, a lit body, a recessed bin and
+  // a bold arrow showing which way it rolls.
   function drawTopCart(c, cx, cy, lifted = false) {
     const g = L.g, horiz = c.dir === 1 || c.dir === 3;
-    const w = (horiz ? c.len * g : g) - 6, h = (horiz ? g : c.len * g) - 6;
+    const w = (horiz ? c.len * g : g) - 7, h = (horiz ? g : c.len * g) - 7;
     if (lifted) cy -= 1.5;
     const x = cx - w / 2, y = cy - h / 2;
     const hex = state.hex[c.role], dark = state.dark[c.role], tint = state.tint[c.role];
-    // wheels
-    ctx.fillStyle = '#4b4741';
-    const wl = Math.min(8, g * 0.2);
-    if (horiz) {
-      for (const fx of [0.22, 0.78]) { roundRect(x + w * fx - wl / 2, y - 2, wl, h + 4, 2); ctx.fill(); }
-    } else {
-      for (const fy of [0.22, 0.78]) { roundRect(x - 2, y + h * fy - wl / 2, w + 4, wl, 2); ctx.fill(); }
+    // wheels poke out on both long sides
+    const wl = Math.min(10, g * 0.26), wt = 3.4;
+    for (const f of [0.2, 0.8]) {
+      for (const side of [0, 1]) {
+        if (horiz) roundRect(x + w * f - wl / 2, side ? y + h - 1 : y - wt + 1, wl, wt, 1.5);
+        else roundRect(side ? x + w - 1 : x - wt + 1, y + h * f - wl / 2, wt, wl, 1.5);
+        ctx.fillStyle = '#45413b'; ctx.fill();
+      }
     }
     // body, lit from the top left
     ctx.save();
-    ctx.shadowColor = lifted ? 'rgba(70,50,30,0.3)' : 'rgba(70,50,30,0.18)';
-    ctx.shadowBlur = lifted ? 10 : 6; ctx.shadowOffsetY = lifted ? 4 : 2;
-    roundRect(x, y, w, h, 7);
-    const body = ctx.createLinearGradient(x, y, x + w, y + h);
-    body.addColorStop(0, mix(hex, 0.18)); body.addColorStop(1, hex);
+    ctx.shadowColor = lifted ? 'rgba(70,50,30,0.32)' : 'rgba(70,50,30,0.2)';
+    ctx.shadowBlur = lifted ? 12 : 6; ctx.shadowOffsetY = lifted ? 5 : 2.5;
+    roundRect(x, y, w, h, 8);
+    const body = ctx.createLinearGradient(x, y, x + w * 0.6, y + h);
+    body.addColorStop(0, mix(hex, 0.2)); body.addColorStop(1, mix(hex, -0.04));
     ctx.fillStyle = body; ctx.fill();
     ctx.restore();
-    roundRect(x + 0.5, y + 0.5, w - 1, h - 1, 7);
-    ctx.strokeStyle = dark; ctx.lineWidth = 1; ctx.stroke();
-    // bin, with a little shade inside its top edge
-    const inset = Math.max(3.5, g * 0.12);
+    roundRect(x + 0.5, y + 0.5, w - 1, h - 1, 8);
+    ctx.strokeStyle = dark; ctx.lineWidth = 1.2; ctx.stroke();
+    roundRect(x + 2, y + 2, w - 4, h - 4, 6.5);
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1; ctx.stroke();
+    // bin, shaded inside its top and left walls
+    const inset = Math.max(4.5, g * 0.16);
     const bx = x + inset, by = y + inset, bw = w - inset * 2, bh = h - inset * 2;
-    roundRect(bx, by, bw, bh, 4);
-    ctx.fillStyle = tint; ctx.fill();
     ctx.save();
-    roundRect(bx, by, bw, bh, 4); ctx.clip();
-    const sh = ctx.createLinearGradient(0, by, 0, by + 5);
-    sh.addColorStop(0, 'rgba(60,40,20,0.14)'); sh.addColorStop(1, 'rgba(60,40,20,0)');
-    ctx.fillStyle = sh; ctx.fillRect(bx, by, bw, 5);
+    roundRect(bx, by, bw, bh, 4.5);
+    ctx.fillStyle = tint; ctx.fill();
+    ctx.clip();
+    const sh = ctx.createLinearGradient(bx, by, bx + 6, by + 6);
+    sh.addColorStop(0, 'rgba(60,40,20,0.2)'); sh.addColorStop(1, 'rgba(60,40,20,0)');
+    ctx.fillStyle = sh; ctx.fillRect(bx, by, bw, bh);
     ctx.restore();
-    // arrow
+    roundRect(bx, by, bw, bh, 4.5);
+    ctx.strokeStyle = dark; ctx.globalAlpha *= 0.5; ctx.lineWidth = 1; ctx.stroke();
+    ctx.globalAlpha /= 0.5;
+    // arrow: a shaft and a filled head
     const [dx, dy] = DIRS[c.dir];
-    const len = (horiz ? w : h) * 0.5 - inset - 3;
-    ctx.strokeStyle = dark; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const len = (horiz ? w : h) * 0.5 - inset - 4;
+    const hs = Math.min(7, g * 0.19);
+    const tipX = cx + dx * len, tipY = cy + dy * len;
+    const baseX = tipX - dx * hs * 1.3, baseY = tipY - dy * hs * 1.3;
+    ctx.strokeStyle = dark; ctx.fillStyle = dark;
+    ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.beginPath();
     ctx.moveTo(cx - dx * len, cy - dy * len);
-    ctx.lineTo(cx + dx * len, cy + dy * len);
-    const hs = Math.min(6, g * 0.16);
-    ctx.moveTo(cx + dx * len - dx * hs - dy * hs, cy + dy * len - dy * hs - dx * hs);
-    ctx.lineTo(cx + dx * len, cy + dy * len);
-    ctx.lineTo(cx + dx * len - dx * hs + dy * hs, cy + dy * len - dy * hs + dx * hs);
+    ctx.lineTo(baseX, baseY);
     ctx.stroke();
-    ctx.lineCap = 'butt';
+    ctx.beginPath();
+    ctx.moveTo(tipX, tipY);
+    ctx.lineTo(baseX - dy * hs, baseY + dx * hs);
+    ctx.lineTo(baseX + dy * hs, baseY - dx * hs);
+    ctx.closePath();
+    ctx.lineWidth = 1.2; ctx.fill(); ctx.stroke();
+    ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
   }
 
-  // Cart from the side: bucket in its color, filling with a heap of sand.
+  // Cart from the side: a tapered mine cart with a window showing its sand,
+  // which heaps above the rim as it nears full.
   function drawSideCart(c, x, yBase, alpha = 1, scale = 1) {
-    const w = sideW(c) * scale, h = SIDE_H * scale;
+    const w = sideW(c) * scale, h = SIDE_H * scale, wr = WHEEL_R * scale;
     const hex = state.hex[c.role], dark = state.dark[c.role], tint = state.tint[c.role];
     yBase += c.settle * 1.2 * scale; // sinks a touch as grains land
-    const top = yBase - 4 * scale - h;
+    const bottom = yBase - wr * 1.15, top = bottom - h, taper = w * 0.09;
+    const f = c.filled / c.cap;
     ctx.save();
     ctx.globalAlpha = alpha;
     // soft shadow on the rails
-    ctx.fillStyle = 'rgba(60,40,20,0.12)';
-    ctx.beginPath(); ctx.ellipse(x, yBase + 1, w * 0.5, 2.2 * scale, 0, 0, Math.PI * 2); ctx.fill();
-    const bucket = () => {
+    ctx.fillStyle = 'rgba(60,40,20,0.13)';
+    ctx.beginPath(); ctx.ellipse(x, yBase + 1.5, w * 0.52, 2.4 * scale, 0, 0, Math.PI * 2); ctx.fill();
+    // chassis
+    roundRect(x - w * 0.42, bottom - 1.5 * scale, w * 0.84, 3.5 * scale, 1.5 * scale);
+    ctx.fillStyle = '#4b4741'; ctx.fill();
+    // body
+    const body = () => {
+      const r = 3.5 * scale;
       ctx.beginPath();
       ctx.moveTo(x - w / 2, top);
       ctx.lineTo(x + w / 2, top);
-      ctx.lineTo(x + w / 2 - w * 0.12, top + h);
-      ctx.lineTo(x - w / 2 + w * 0.12, top + h);
+      ctx.arcTo(x + w / 2 - taper, bottom, x, bottom, r);
+      ctx.arcTo(x - w / 2 + taper, bottom, x - w / 2, top, r);
       ctx.closePath();
     };
-    bucket(); ctx.fillStyle = tint; ctx.fill();
-    ctx.save(); bucket(); ctx.clip();
-    // inside shade, so the empty bucket has depth
-    const inner = ctx.createLinearGradient(0, top, 0, top + h);
-    inner.addColorStop(0, 'rgba(60,40,20,0.16)'); inner.addColorStop(0.4, 'rgba(60,40,20,0)');
-    ctx.fillStyle = inner; ctx.fillRect(x - w / 2, top, w, h);
-    const f = c.filled / c.cap;
+    body();
+    const grad = ctx.createLinearGradient(0, top, 0, bottom);
+    grad.addColorStop(0, mix(hex, 0.16)); grad.addColorStop(0.55, hex); grad.addColorStop(1, mix(hex, -0.14));
+    ctx.fillStyle = grad; ctx.fill();
+    ctx.strokeStyle = dark; ctx.lineWidth = 1.2; ctx.stroke();
+    // window into the bucket
+    const ins = 3.3 * scale;
+    const wx0 = x - w / 2 + ins + taper * 0.35, wx1 = x + w / 2 - ins - taper * 0.35;
+    const wy0 = top + ins * 0.9, wy1 = bottom - ins * 1.1;
+    const ww = wx1 - wx0, wh = wy1 - wy0;
+    ctx.save();
+    roundRect(wx0, wy0, ww, wh, 2.5 * scale);
+    ctx.fillStyle = tint; ctx.fill();
+    ctx.clip();
+    const inner = ctx.createLinearGradient(0, wy0, 0, wy0 + wh);
+    inner.addColorStop(0, 'rgba(60,40,20,0.2)'); inner.addColorStop(0.45, 'rgba(60,40,20,0)');
+    ctx.fillStyle = inner; ctx.fillRect(wx0, wy0, ww, wh);
     if (f > 0) {
-      const level = top + h * (1 - f);
-      const mound = Math.min(h * 0.28, h * f * 1.2);
+      const level = wy0 + wh * (1 - Math.min(1, f));
+      const mound = Math.min(wh * 0.3, wh * f * 1.2) * (f >= 1 ? 0 : 1);
       ctx.beginPath();
-      ctx.moveTo(x - w / 2, level + mound * 0.35);
-      ctx.quadraticCurveTo(x, level - mound, x + w / 2, level + mound * 0.35);
-      ctx.lineTo(x + w / 2, top + h + 1);
-      ctx.lineTo(x - w / 2, top + h + 1);
+      ctx.moveTo(wx0, level + mound * 0.35);
+      ctx.quadraticCurveTo(x, level - mound, wx1, level + mound * 0.35);
+      ctx.lineTo(wx1, wy1 + 1);
+      ctx.lineTo(wx0, wy1 + 1);
+      ctx.closePath();
+      ctx.fillStyle = hex; ctx.fill();
+      ctx.fillStyle = speckle; ctx.fill();
+      // a lighter crust along the top of the sand
+      ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(wx0, level + mound * 0.35 + 0.5);
+      ctx.quadraticCurveTo(x, level - mound + 0.5, wx1, level + mound * 0.35 + 0.5);
+      ctx.stroke();
+    }
+    ctx.restore();
+    roundRect(wx0, wy0, ww, wh, 2.5 * scale);
+    ctx.strokeStyle = dark; ctx.lineWidth = 1; ctx.stroke();
+    // rivets along the bottom band
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    for (const k of [-0.3, 0, 0.3]) {
+      ctx.beginPath(); ctx.arc(x + w * k, bottom - ins * 0.55, 0.85 * scale, 0, Math.PI * 2); ctx.fill();
+    }
+    // sand heaped above the rim as the cart nears full
+    if (f > 0.8) {
+      const hh = (Math.min(1, f) - 0.8) / 0.2 * 7 * scale;
+      ctx.beginPath();
+      ctx.moveTo(x - w / 2 + 2 * scale, top - 1);
+      ctx.quadraticCurveTo(x, top - 1 - hh * 2, x + w / 2 - 2 * scale, top - 1);
       ctx.closePath();
       ctx.fillStyle = hex; ctx.fill();
       ctx.fillStyle = speckle; ctx.fill();
     }
-    // glossy highlight down the left side
-    ctx.fillStyle = 'rgba(255,255,255,0.22)';
-    ctx.fillRect(x - w / 2 + w * 0.1, top + 2, 2 * scale, h - 4);
-    ctx.restore();
-    bucket(); ctx.strokeStyle = dark; ctx.lineWidth = 1.4; ctx.stroke();
     // rim
-    roundRect(x - w / 2 - 2, top - 2.5, w + 4, 3.5, 1.5);
+    roundRect(x - w / 2 - 2 * scale, top - 3 * scale, w + 4 * scale, 4 * scale, 2 * scale);
     ctx.fillStyle = dark; ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.fillRect(x - w / 2, top - 2.4 * scale, w, 0.9 * scale);
     // wheels that turn as the cart rolls
-    const wr = 3.6 * scale, spin = x / wr;
-    for (const fx of [-0.27, 0.27]) {
-      const wx = x + w * fx, wy = yBase - 2 * scale;
-      ctx.fillStyle = '#4b4741';
-      ctx.beginPath(); ctx.arc(wx, wy, wr, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#8f877b'; ctx.lineWidth = 0.9;
+    const spin = x / wr;
+    for (const fx of [-0.29, 0.29]) {
+      const wx = x + w * fx, wy = yBase - wr;
+      ctx.beginPath(); ctx.arc(wx, wy, wr, 0, Math.PI * 2);
+      ctx.fillStyle = '#3f3b36'; ctx.fill();
+      ctx.strokeStyle = '#a59b8e'; ctx.lineWidth = 0.9 * scale;
+      ctx.beginPath(); ctx.arc(wx, wy, wr * 0.62, 0, Math.PI * 2); ctx.stroke();
       ctx.beginPath();
-      for (let k = 0; k < 2; k++) {
-        const a = spin + k * Math.PI / 2;
-        ctx.moveTo(wx - Math.cos(a) * wr * 0.75, wy - Math.sin(a) * wr * 0.75);
-        ctx.lineTo(wx + Math.cos(a) * wr * 0.75, wy + Math.sin(a) * wr * 0.75);
+      for (let k = 0; k < 3; k++) {
+        const a = spin + (k * Math.PI) / 3;
+        ctx.moveTo(wx - Math.cos(a) * wr * 0.62, wy - Math.sin(a) * wr * 0.62);
+        ctx.lineTo(wx + Math.cos(a) * wr * 0.62, wy + Math.sin(a) * wr * 0.62);
       }
       ctx.stroke();
-    }
-    // percentage, in a color that reads over sand or empty bucket
-    if (c.state !== 'flying' || c.anim.to !== 'siding') {
-      ctx.font = `700 ${Math.round(10 * scale)}px ${FONT}`;
-      const overSand = f > 0.55;
-      ctx.fillStyle = overSand ? (luminance(hex) > 0.6 ? dark : 'rgba(255,255,255,0.92)') : '#7d766b';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(`${Math.floor(f * 100)}%`, x, top + h / 2 + 0.5);
+      ctx.beginPath(); ctx.arc(wx, wy, wr * 0.24, 0, Math.PI * 2);
+      ctx.fillStyle = '#d8cfc2'; ctx.fill();
     }
     ctx.restore();
+  }
+
+  // A cart in the air. Leaving the yard it turns from the top view into the
+  // side view; heading for the track it ducks into the tunnel.
+  function drawFlying(c) {
+    const a = c.anim, t = Math.min(1, a.t);
+    let alpha = 1, sc = lerp(a.s0, a.s1, ease(t));
+    if ((a.to === 'track' || a.to === 'yard') && t > 0.72) {
+      const k = (t - 0.72) / 0.28;
+      alpha = 1 - k; sc *= 1 - 0.2 * k;
+    }
+    if (a.morph && t < 0.35) {
+      const k = t / 0.35;
+      const tx = c.x, ty = c.y - SIDE_H / 2, s = 1 - 0.35 * k;
+      ctx.save();
+      ctx.globalAlpha = 1 - k;
+      ctx.translate(tx, ty); ctx.scale(s, s); ctx.translate(-tx, -ty);
+      drawTopCart(c, tx, ty);
+      ctx.restore();
+      alpha *= k;
+    }
+    drawSideCart(c, c.x, c.y, alpha, sc);
   }
 
   function drawSidings() {
@@ -1214,8 +1388,8 @@
   function updateAudio(arrivals, dt) {
     state.flow += (arrivals / Math.max(dt, 0.001) - state.flow) * Math.min(1, dt * 4);
     if (!audio.ctx) return;
-    // grains are 4x smaller now, so each one is quieter
-    const target = audio.muted ? 0 : Math.min(0.045, state.flow * 0.0004);
+    // grains are tiny, so each one is quiet
+    const target = audio.muted ? 0 : Math.min(0.045, state.flow * 0.00018);
     audio.noise.gain.setTargetAtTime(target, audio.ctx.currentTime, 0.12);
   }
   const NOTES = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];

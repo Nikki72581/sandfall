@@ -1,12 +1,12 @@
 # Sandfall
 
-A calm sand-sorting puzzle. Each scene is a landscape made of sand.
+A calm sand-sorting puzzle. Each scene is a landscape made of 21,600 grains of simulated sand. The grains fall, slide and pour like sand in an hourglass.
 
 ## How to play
 - **The yard:** carts are packed in a yard. Each has an arrow. Tap a cart and it rolls that way if its path is clear. If another cart is in the way, it bumps and slides back.
 - **The track:** freed carts join a looping track under the picture, up to 5 at a time.
-- **Collecting sand:** when a cart passes under sand of its color at the bottom edge of the picture, the sand pours into it. Full carts leave the track.
-- **Sidings:** tap a cart on the track to park it on a siding, and tap it again to send it back out. If you ever get completely stuck, a new siding opens.
+- **Collecting sand:** each cart opens a small gate under itself as it passes. Grains of its color pour through in a stream, and the sand above collapses into a funnel. Full carts leave the track.
+- **Sidings:** tap a cart on the track to park it on a siding, and tap it again to send it back out. When every siding is full, tapping a track cart sends it back to its old spot in the yard, so you can never get stuck.
 
 Plain HTML, CSS and JavaScript. It needs no build step and no dependencies.
 
@@ -20,7 +20,10 @@ Open `index.html` in a browser, or run `npx serve .` from this folder.
 ## Tuning (top of `game.js`)
 | Setting | What it does |
 |---|---|
-| `COLS`, `ROWS` | Picture resolution in grains (120 × 80 = 9,600 grains) |
+| `COLS`, `ROWS` | Picture resolution in grains (180 × 120 = 21,600 grains) |
+| `FALL_RATE` | How fast grains fall and settle |
+| `SLIDE_CHANCE` | How readily grains slide off slopes (lower means steeper, slower piles) |
+| `GATE` | How wide the opening under each cart is, in grains |
 | `TRACK_CAP` | How many carts fit on the track |
 | `LAP_SECONDS` | How long a cart takes to cross the track (higher is calmer) |
 | `PULL_RATE` | How fast sand pours into a passing cart |
