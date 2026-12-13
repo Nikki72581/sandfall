@@ -2,6 +2,9 @@
 
 A calm sand-sorting puzzle. Each scene is a landscape made of 21,600 grains of simulated sand. The grains fall, slide and pour like sand in an hourglass.
 
+## Scenes
+There are six landscapes, each with its own palette: **River Valley** (a winding river, pines and hills), **Desert Dusk** (mesas, dunes, saguaros and an oasis), **Coastal Morning** (a cliff with a lighthouse, a sailboat and a beach), **Autumn Orchard** (rows of fruit trees, a farmhouse and a pond), **Northern Night** (an aurora, moonlit peaks mirrored in a lake and a cabin) and **Lavender Fields** (lavender rows running to the horizon, a lone tree and poppies). From scene 7 they come round again ("Desert Dusk II" and so on) with new layouts and the palettes swapped between them, so the first 36 scenes all look different. The landscapes are drawn by the composer functions in `game.js` (`desertDusk`, `coastalMorning`, ...).
+
 ## How to play
 - **The yard:** carts are packed in a yard. Each has an arrow. Tap a cart and it rolls that way if its path is clear. If another cart is in the way, it bumps and slides back.
 - **The track:** freed carts join a looping track under the picture, up to 5 at a time.
