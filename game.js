@@ -36,7 +36,7 @@
   const PALETTES = [
     { name: 'River Valley', colors: [
       ['Sand', '#f0e2cb'], ['Teal', '#7eaea3'], ['Pine', '#2f5d52'],
-      ['Sage', '#cfe2d7'], ['Gold', '#eba65d'], ['Rust', '#d16942']] },
+      ['Sage', '#b8d6d0'], ['Gold', '#eba65d'], ['Rust', '#d16942']] },
     { name: 'Desert Dusk', colors: [
       ['Blush', '#f3d6c9'], ['Lilac', '#a497c0'], ['Plum', '#4d3d60'],
       ['Mist', '#e8e2f0'], ['Dune', '#e7b47a'], ['Clay', '#bf634c']] },
@@ -45,13 +45,13 @@
       ['Sea', '#a6d0d2'], ['Straw', '#e5cc8c'], ['Coral', '#df8768']] },
     { name: 'Autumn Orchard', colors: [
       ['Cream', '#f6e7d0'], ['Heather', '#b88a7c'], ['Bark', '#5b3a33'],
-      ['Frost', '#d4e3df'], ['Amber', '#e2a33f'], ['Maple', '#b4452e']] },
+      ['Frost', '#b9d4d2'], ['Amber', '#e2a33f'], ['Maple', '#b4452e']] },
     { name: 'Northern Night', colors: [
-      ['Night', '#2e3a58'], ['Dusk', '#7486ad'], ['Spruce', '#24433f'],
-      ['Ice', '#cde4ea'], ['Moon', '#efdca4'], ['Berry', '#9a4f6e']] },
+      ['Night', '#2e3a58'], ['Dusk', '#7486ad'], ['Spruce', '#23534d'],
+      ['Ice', '#cde4ea'], ['Moon', '#efdca4'], ['Berry', '#a6436c']] },
     { name: 'Lavender Fields', colors: [
-      ['Haze', '#f2ecf4'], ['Iris', '#6f79a8'], ['Olive', '#56603a'],
-      ['Brook', '#b5d3df'], ['Lavender', '#c3a7e0'], ['Poppy', '#d8604f']] },
+      ['Haze', '#f2ecf4'], ['Iris', '#6f79a8'], ['Olive', '#4a542f'],
+      ['Brook', '#aacdda'], ['Lavender', '#c3a7e0'], ['Poppy', '#e2735f']] },
   ];
 
   // ---------- DOM ----------
@@ -686,6 +686,39 @@
   let T = THEMES.light;
   const shadowOf = (a) => `rgba(${T.shadowRGB},${Math.min(0.85, a * T.shadowK)})`;
 
+  // ---------- Color symbols ----------
+  // An optional shape for each of the six colors, so carts and sand can be
+  // matched without relying on color alone.
+  const SYMBOL_NAMES = ['circle', 'triangle', 'square', 'diamond', 'star', 'plus'];
+  function drawSymbol(role, x, y, r, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    switch (role) {
+      case 0: ctx.arc(x, y, r * 0.82, 0, Math.PI * 2); break;
+      case 1: ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.98, y + r * 0.72); ctx.lineTo(x - r * 0.98, y + r * 0.72); break;
+      case 2: ctx.rect(x - r * 0.72, y - r * 0.72, r * 1.44, r * 1.44); break;
+      case 3: ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.85, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r * 0.85, y); break;
+      case 4:
+        for (let k = 0; k < 10; k++) {
+          const a = -Math.PI / 2 + (k * Math.PI) / 5, rr = k % 2 ? r * 0.45 : r * 1.05;
+          ctx[k ? 'lineTo' : 'moveTo'](x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+        }
+        break;
+      default: {
+        const t = r * 0.3;
+        ctx.rect(x - r, y - t, r * 2, t * 2); ctx.rect(x - t, y - r, t * 2, r * 2);
+      }
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+  // A symbol on a small light disc, readable over sand or color.
+  function symbolBadge(role, x, y, r) {
+    ctx.beginPath(); ctx.arc(x, y, r * 1.25, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,253,249,0.92)'; ctx.fill();
+    drawSymbol(role, x, y, r * 0.78, state.dark[role]);
+  }
+
   // ---------- State ----------
   const state = {
     scene: 0, palette: null, shades: [], rgb32: null, hex: [], dark: [], tint: [], labels: [],
@@ -696,6 +729,7 @@
     sidings: [], ringPhase: 0,
     particles: [], fx: [], total: 0, collected: 0, cartsFilled: 0,
     complete: false, lastPct: -1, flow: 0, time: 0, timeScale: 1, fastTarget: 1, paused: false,
+    symbols: store.get('sandfall.symbols', false),
   };
   const L = {}; // layout, in CSS pixels
 
@@ -866,7 +900,7 @@
       // a loop long enough for five of the longest carts end to end
       L.ringLen = Math.max(L.ringVisible * 1.25, TRACK_CAP * (3 * gt + 12));
       L.laneH = gt + 6;
-      L.trackY = L.frameY + L.frameH + 14 + L.laneH / 2; // centre line of the lane
+      L.trackY = L.frameY + L.frameH + 19 + L.laneH / 2; // centre line of the lane (room for the symbol key above)
       L.pillY = L.trackY + L.laneH / 2 + 24;
       return L.pillY + 22;                            // top of the yard
     };
@@ -1450,6 +1484,7 @@
     ctx.setTransform(k, 0, 0, k, 0, 0);
     ctx.clearRect(0, 0, L.W, L.H);
     drawPicture();
+    if (state.symbols) drawBottomKey();
     drawTrack();
     drawYard();
     drawSidings();
@@ -1530,6 +1565,32 @@
 
   // The lane seen from above: a bed, sleepers across it and two rails that
   // line up with the cart wheels.
+  // Which colors sit along the bottom edge of the picture, as symbols just
+  // below it: the bottom row in groups of 8 grains, by majority, with one
+  // symbol per run of the same color.
+  function drawBottomKey() {
+    const g = state.grid, B = (ROWS - 1) * COLS, GROUP = 8;
+    const groups = [];
+    for (let x0 = 0; x0 < COLS; x0 += GROUP) {
+      const n = [0, 0, 0, 0, 0, 0];
+      let best = -1, bestN = 0;
+      for (let x = x0; x < Math.min(COLS, x0 + GROUP); x++) {
+        const v = g[B + x];
+        if (!v) continue;
+        const r = ((v - 1) / SHADES) | 0;
+        if (++n[r] > bestN) { bestN = n[r]; best = r; }
+      }
+      groups.push(bestN >= 3 ? best : -1);
+    }
+    const y = L.frameY + L.frameH + 9.5;
+    for (let i = 0; i < groups.length;) {
+      let k = i;
+      while (k + 1 < groups.length && groups[k + 1] === groups[i]) k++;
+      if (groups[i] >= 0) symbolBadge(groups[i], L.picX + ((i + k + 1) / 2) * GROUP * L.cell, y, 6.2);
+      i = k + 1;
+    }
+  }
+
   function drawTrack() {
     const y = L.trackY, hh = L.laneH / 2;
     roundRect(L.trackX0, y - hh, L.trackLen, L.laneH, 7);
@@ -1723,12 +1784,14 @@
     const [dx, dy] = DIRS[c.dir];
     const len = (horiz ? w : h) * 0.5 - inset - 4;
     const hs = Math.min(7, g * 0.19);
+    const symR = Math.min((horiz ? bh : bw) * 0.36, 6.5);            // symbol at the back of the bin
+    const tail = state.symbols ? len - symR * 2.6 - 2 : len;
     const tipX = cx + dx * len, tipY = cy + dy * len;
     const baseX = tipX - dx * hs * 1.3, baseY = tipY - dy * hs * 1.3;
     ctx.strokeStyle = dark; ctx.fillStyle = dark;
     ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.moveTo(cx - dx * len, cy - dy * len);
+    ctx.moveTo(cx - dx * tail, cy - dy * tail);
     ctx.lineTo(baseX, baseY);
     ctx.stroke();
     ctx.beginPath();
@@ -1752,6 +1815,7 @@
       ctx.fillStyle = speckle; ctx.fill();
       ctx.restore();
     }
+    if (state.symbols) symbolBadge(c.role, cx - dx * (len - symR * 1.1), cy - dy * (len - symR * 1.1), symR);
     // full: a checkmark badge
     if (c.done) {
       const r = Math.min(9, g * 0.34);
@@ -2289,12 +2353,17 @@
   }
 
   function refreshSettings() {
+    for (const b of $('segSymbols').children) b.classList.toggle('on', b.dataset.v === (state.symbols ? 'on' : 'off'));
     for (const b of $('segSound').children) b.classList.toggle('on', b.dataset.v === (audio.muted ? 'off' : 'on'));
     for (const b of $('segTheme').children) b.classList.toggle('on', b.dataset.v === themePref);
   }
   $('segSound').addEventListener('click', (e) => {
     const v = e.target.dataset && e.target.dataset.v;
     if (v) { setMuted(v === 'off'); refreshSettings(); }
+  });
+  $('segSymbols').addEventListener('click', (e) => {
+    const v = e.target.dataset && e.target.dataset.v;
+    if (v) { state.symbols = v === 'on'; store.set('sandfall.symbols', state.symbols); refreshSettings(); }
   });
   $('segTheme').addEventListener('click', (e) => {
     const v = e.target.dataset && e.target.dataset.v;

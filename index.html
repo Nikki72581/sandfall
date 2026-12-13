@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=5" />
+  <link rel="stylesheet" href="style.css?v=6" />
   <script>
     // Pick light or dark before the first paint so there's no flash.
     try {
@@ -103,7 +103,13 @@
             <button data-v="auto">AUTO</button><button data-v="light">LIGHT</button><button data-v="dark">DARK</button>
           </div>
         </div>
-        <p class="setting-note">Auto follows your device's light or dark mode.</p>
+        <div class="setting">
+          <span class="setting-label">Color symbols</span>
+          <div class="seg" id="segSymbols" role="group" aria-label="Color symbols">
+            <button data-v="on">ON</button><button data-v="off">OFF</button>
+          </div>
+        </div>
+        <p class="setting-note">Color symbols add a shape for each color on the carts and under the picture, for colorblind play. Appearance Auto follows your device.</p>
         <button class="menu-btn back" data-back>BACK</button>
       </div>
 
@@ -144,7 +150,7 @@
     </div>
   </div>
 
-  <script src="game.js?v=5"></script>
-  <script src="pwa.js?v=5"></script>
+  <script src="game.js?v=6"></script>
+  <script src="pwa.js?v=6"></script>
 </body>
 </html>

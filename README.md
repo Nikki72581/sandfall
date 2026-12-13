@@ -19,6 +19,8 @@ There are six landscapes, each with its own palette: **River Valley** (a winding
 
 **Fast forward:** press and hold any empty spot on the board to run the game at 3x speed; let go to ease back to normal.
 
+**Colorblind play:** turn on Settings → Color symbols to add a shape for each color (circle, triangle, square, diamond, star, plus) on every cart and in a strip under the picture showing which colors sit along its bottom edge. All six palettes were checked with color-blindness simulations (protanopia, deuteranopia, tritanopia) and adjusted so every pair of colors stays clearly distinct.
+
 **Dark mode:** the moon/sun button in the header switches between light and dark. Until you pick one, the game follows your device's setting, and your choice is remembered.
 
 Plain HTML, CSS and JavaScript. It needs no build step and no dependencies.
