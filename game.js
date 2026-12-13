@@ -482,12 +482,19 @@
   }
 
   // ---------- Layout ----------
+  // The board is laid out in "design units" sized for a desktop-height
+  // screen, then the whole thing is scaled down evenly on smaller screens.
+  // That keeps the picture, track, carts, yard and sidings in proportion
+  // instead of squeezing whatever is left over into the yard.
+  const DESIGN_H = 780, DESIGN_MIN_W = 400;
   function layout() {
-    const W = stage.clientWidth, H = stage.clientHeight;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.round(W * dpr);
-    canvas.height = Math.round(H * dpr);
-    L.W = W; L.H = H; L.dpr = dpr;
+    const cssW = stage.clientWidth, cssH = stage.clientHeight;
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    const scale = Math.min(1, cssH / DESIGN_H, cssW / DESIGN_MIN_W);
+    const W = cssW / scale, H = cssH / scale;
+    L.W = W; L.H = H; L.dpr = dpr; L.scale = scale;
 
     const sidingH = 70;
     // Picture gets up to ~38% of the height, limited by width.
@@ -547,7 +554,7 @@
   // ---------- Input ----------
   function pointerPos(e) {
     const r = canvas.getBoundingClientRect();
-    return [e.clientX - r.left, e.clientY - r.top];
+    return [(e.clientX - r.left) / L.scale, (e.clientY - r.top) / L.scale];
   }
   // What is under a point: a parked cart, a cart on the track, or a yard cart.
   function hitTest(x, y) {
@@ -1023,8 +1030,8 @@
 
   // ---------- Drawing ----------
   function draw() {
-    const { dpr } = L;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const k = L.dpr * L.scale;
+    ctx.setTransform(k, 0, 0, k, 0, 0);
     ctx.clearRect(0, 0, L.W, L.H);
     drawPicture();
     drawTrack();
@@ -1588,7 +1595,7 @@
     draw();
     requestAnimationFrame(frame);
   }
-  const api = { state, startScene, speed: 1, tapYard, tapTrack, tapSiding, trackCount };
+  const api = { state, layout: L, startScene, speed: 1, tapYard, tapTrack, tapSiding, trackCount };
   window.sandfall = api;
   requestAnimationFrame(frame);
 })();
