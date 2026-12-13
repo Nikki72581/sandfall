@@ -122,6 +122,7 @@
   const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
+    remove(k) { try { localStorage.removeItem(k); } catch { /* private mode */ } },
   };
 
   // A small tile of light and dark specks, laid over sand in the carts.
@@ -402,7 +403,7 @@
     picDirty = true;
   }
 
-  function startScene(index) {
+  function startScene(index, resume = false) {
     state.scene = index;
     store.set('sandfall.scene', index);
     const pal = PALETTES[index % PALETTES.length];
@@ -478,7 +479,12 @@
     barFill.style.background = `linear-gradient(90deg, ${state.hex[1]}, ${state.hex[4]}, ${state.hex[5]})`;
     doneEl.hidden = true;
     layout();
+    if (resume) {
+      const saved = loadSave(index);
+      if (saved && !applySave(saved)) clearSave(); // unreadable or from an older version: start fresh
+    }
     updateProgress();
+    lastSaveSig = saveSignature();
   }
 
   // ---------- Layout ----------
@@ -954,6 +960,8 @@
 
     if (!state.complete && state.collected >= state.total) {
       state.complete = true;
+      clearSave();
+      store.set('sandfall.scene', state.scene + 1); // reopening goes on to the next scene
       celebrate();
       setTimeout(showComplete, 1200);
     }
@@ -1596,6 +1604,110 @@
     ctx.globalAlpha = 1;
   }
 
+  // ---------- Saving progress ----------
+  // The level itself (picture, carts, yard layout) is rebuilt from the scene's
+  // seed, so a save only records what changes during play: the sand still in
+  // the picture, and where each cart is and how full it is. A cart caught
+  // mid-move is saved where it was heading (or back in the yard / the tunnel).
+  const SAVE_KEY = 'sandfall.save', SAVE_VERSION = 1;
+  let lastSaveSig = '';
+
+  // Identifies this exact level, so a save can't be applied to a level that a
+  // future update generates differently.
+  function fingerprint() {
+    let h = 7;
+    for (const c of state.carts) h = (Math.imul(h, 31) + c.cap * 7 + c.len * 3 + c.role * 13 + c.hx * 5 + c.hy) >>> 0;
+    return `${COLS}x${ROWS}:${state.carts.length}:${h}`;
+  }
+  function encodeGrid(g) {
+    let bin = '';
+    for (let i = 0; i < g.length; i += 0x8000) bin += String.fromCharCode.apply(null, g.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+  function decodeGrid(str) {
+    const bin = atob(str);
+    if (bin.length !== COLS * ROWS) return null;
+    const g = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) g[i] = bin.charCodeAt(i);
+    return g;
+  }
+  // [where, grains in it, position on the loop (0..1), siding]
+  function snapshotCart(c) {
+    const filled = c.reserved; // grains already out of the picture are as good as in the cart
+    let where;
+    switch (c.state) {
+      case 'yard': case 'bump': case 'toYard': where = 'yard'; break;
+      case 'track': where = 'track'; break;
+      case 'siding': case 'toSiding': where = 'siding'; break;
+      case 'exiting': case 'rolling': case 'queued': case 'flying': where = 'tunnel'; break;
+      default: where = 'done';
+    }
+    if (filled >= c.cap) where = 'done';
+    return [where, filled, +(c.ring / L.ringLen).toFixed(4), c.siding];
+  }
+  function saveSignature() {
+    if (!state.carts.length) return '';
+    return state.carts.map((c) => `${c.state[0]}${c.reserved}`).join('') + state.sidings.length;
+  }
+  function saveNow() {
+    if (!state.carts.length || state.complete) return;
+    const carts = state.carts.map(snapshotCart);
+    store.set(SAVE_KEY, {
+      v: SAVE_VERSION, scene: state.scene, fp: fingerprint(), at: Date.now(),
+      grid: encodeGrid(state.grid), carts, sidings: state.sidings.length,
+    });
+    lastSaveSig = saveSignature();
+  }
+  function clearSave() { store.remove(SAVE_KEY); }
+  function loadSave(index) {
+    const s = store.get(SAVE_KEY, null);
+    return s && s.v === SAVE_VERSION && s.scene === index ? s : null;
+  }
+  // Check everything first; only then change the game. Returns false if the
+  // save doesn't fit this level.
+  function applySave(s) {
+    try {
+      if (s.fp !== fingerprint() || !Array.isArray(s.carts) || s.carts.length !== state.carts.length) return false;
+      const grid = decodeGrid(s.grid);
+      if (!grid) return false;
+      let left = 0;
+      for (const v of grid) { if (v > 6 * SHADES) return false; if (v) left++; }
+      let inCarts = 0;
+      s.carts.forEach((sc, i) => { inCarts += clamp(sc[1] | 0, 0, state.carts[i].cap); });
+      if (left + inCarts !== state.total) return false; // every grain accounted for
+
+      state.grid.set(grid);
+      state.moving.fill(0);
+      state.dirty = true;
+      state.yard.fill(null);
+      state.sidings = new Array(clamp(s.sidings | 0, START_SIDINGS, MAX_SIDINGS)).fill(null);
+      layoutSidings();
+      let done = 0;
+      s.carts.forEach(([where, filled, ringF, siding], i) => {
+        const c = state.carts[i];
+        c.filled = c.reserved = clamp(filled | 0, 0, c.cap);
+        c.intro = -1; // no drop-in animation when resuming
+        c.anim = null;
+        if (where === 'done' || c.filled >= c.cap) { c.state = 'gone'; c.done = true; done++; return; }
+        if (where === 'track') { c.state = 'track'; c.ring = clamp(+ringF || 0, 0, 0.999) * L.ringLen; return; }
+        if (where === 'siding' && siding >= 0 && siding < state.sidings.length && !state.sidings[siding]) {
+          c.state = 'siding'; c.siding = siding; state.sidings[siding] = c; return;
+        }
+        if (where === 'tunnel' || where === 'siding') { c.state = 'queued'; return; }
+        c.state = 'yard';
+      });
+      for (const c of state.carts) {
+        if (c.state === 'yard') for (const [x, y] of c.cells) state.yard[y * state.yardW + x] = c;
+      }
+      state.collected = inCarts;
+      state.cartsFilled = done;
+      renderGrid();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   // ---------- Completion ----------
   function showComplete() {
     $('doneTitle').textContent = state.palette.name;
@@ -1688,13 +1800,19 @@
     store.set('sandfall.muted', audio.muted);
     soundBtn.classList.toggle('muted', audio.muted);
   });
-  $('newBtn').addEventListener('click', () => startScene(state.scene));
+  $('newBtn').addEventListener('click', () => { clearSave(); startScene(state.scene); });
   $('nextBtn').addEventListener('click', () => { initAudio(); startScene(state.scene + 1); });
 
   // ---------- Boot ----------
   new ResizeObserver(() => layout()).observe(stage);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
-  startScene(store.get('sandfall.scene', 0));
+  startScene(store.get('sandfall.scene', 0), true);
+
+  // Autosave every few seconds while something is changing, and whenever the
+  // app is hidden or closed (switching apps, locking the phone, closing the tab).
+  setInterval(() => { if (saveSignature() !== lastSaveSig) saveNow(); }, 3000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
+  window.addEventListener('pagehide', saveNow);
 
   let last = performance.now();
   function frame(now) {
