@@ -5,8 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <title>Sandfall</title>
   <meta name="description" content="A calm sand-sorting puzzle. Free the carts, send them around the track, and watch the sand pour in." />
-  <meta name="theme-color" content="#1d1b20" />
+  <meta name="theme-color" content="#f8f1e7" />
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <!-- Installable app: the manifest describes the app; the Apple tags cover iPhone -->
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Sandfall" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -24,10 +31,16 @@
 <body>
   <main class="card" id="card">
     <header class="top">
-      <button class="icon-btn" id="soundBtn" aria-label="Toggle sound" title="Sound">
-        <svg class="ico-on" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg>
-        <svg class="ico-off" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
-      </button>
+      <div class="actions left">
+        <button class="icon-btn" id="soundBtn" aria-label="Toggle sound" title="Sound">
+          <svg class="ico-on" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg>
+          <svg class="ico-off" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
+        </button>
+        <!-- Shown only when the game can be installed and isn't already -->
+        <button class="icon-btn" id="installBtn" aria-label="Install Sandfall as an app" title="Install app" hidden>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19h14"/></svg>
+        </button>
+      </div>
       <div class="titles">
         <h1>SANDFALL</h1>
         <p class="sub" id="sceneName">RIVER VALLEY · COLOR HARVEST</p>
@@ -55,6 +68,21 @@
     <p class="hint" id="hint">TAP A CART · IT ROLLS WHERE ITS ARROW POINTS</p>
   </main>
 
+  <div class="overlay" id="installSheet" hidden>
+    <div class="done-card install-card" role="dialog" aria-labelledby="installTitle">
+      <p class="eyebrow">INSTALL SANDFALL</p>
+      <h2 id="installTitle">Add to Home Screen</h2>
+      <ol class="steps">
+        <li>Tap the <b>Share</b> button
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M6 11v9h12v-9"/></svg>
+          in Safari's toolbar.</li>
+        <li>Scroll down and choose <b>Add to Home Screen</b>.</li>
+        <li>Tap <b>Add</b>. Sandfall then opens full screen from its icon and works offline.</li>
+      </ol>
+      <button data-close>GOT IT</button>
+    </div>
+  </div>
+
   <div class="overlay" id="done" hidden>
     <div class="done-card">
       <p class="eyebrow">SCENE COMPLETE</p>
@@ -66,5 +94,6 @@
   </div>
 
   <script src="game.js"></script>
+  <script src="pwa.js"></script>
 </body>
 </html>

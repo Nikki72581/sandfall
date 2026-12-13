@@ -1667,7 +1667,8 @@
     themeBtn.classList.toggle('is-dark', dark);
     themeBtn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', dark ? '#141216' : '#1d1b20');
+    // matches the card, so the phone's status bar blends into the game
+    if (meta) meta.setAttribute('content', dark ? '#23201c' : '#f8f1e7');
   }
   themeBtn.addEventListener('click', () => {
     themePref = T === THEMES.dark ? 'light' : 'dark';

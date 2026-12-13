@@ -14,8 +14,23 @@ A calm sand-sorting puzzle. Each scene is a landscape made of 21,600 grains of s
 
 Plain HTML, CSS and JavaScript. It needs no build step and no dependencies.
 
+## Install it as an app
+Sandfall is a Progressive Web App (PWA): you can install it from the browser and it then opens from its own icon, full screen and offline.
+
+- **iPhone / iPad (Safari):** tap the install button (down arrow) in the top-left, or tap Share → **Add to Home Screen** → **Add**.
+- **Android, Chrome or Edge on a computer:** tap the install button, or use the install icon in the address bar.
+
+How it works:
+- `manifest.webmanifest` tells the browser the app's name, icons, colors and that it should open full screen (`"display": "standalone"`).
+- `sw.js` is a service worker: a small script the browser keeps running in the background. It caches the game's files so it loads with no connection. The page is always fetched fresh when you're online, so new deploys show up on the next launch.
+- `pwa.js` registers the service worker and shows the install button (the browser's own prompt on Android and desktop, step-by-step instructions on iPhone, which has no install prompt).
+- `vercel.json` makes sure browsers always check for a new `sw.js` instead of caching an old one.
+- Icons are in `icons/` (`icon.svg` is the source; the PNGs are rendered from it).
+
+Service workers only run over https (or on localhost), so offline mode works on the Vercel site, not when opening `index.html` directly from disk.
+
 ## Run locally
-Open `index.html` in a browser, or run `npx serve .` from this folder.
+Open `index.html` in a browser, or run `npx serve .` (or `python3 -m http.server`) from this folder. Use the local server to try offline mode.
 
 ## Deploy to Vercel
 - **Dashboard:** push this folder to GitHub, then import it at vercel.com/new. Use the "Other" preset and leave the build command empty.
