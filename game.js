@@ -556,7 +556,7 @@
   canvas.addEventListener('pointerleave', () => { state.hover = null; });
 
   function trackCount() {
-    return state.carts.filter((c) => ['exiting', 'flying', 'queued', 'track'].includes(c.state)
+    return state.carts.filter((c) => ['exiting', 'rolling', 'flying', 'queued', 'track'].includes(c.state)
       && !(c.state === 'flying' && c.anim.to !== 'track')).length;
   }
 
@@ -572,7 +572,6 @@
       c.state = 'bump';
       c.anim = { t: 0, dist: steps + 0.22 };
       blocker.shake = 0.35;
-      tick(220, 0.03);
       flashHint('THAT CART IS BLOCKED · FREE THE ONE IN FRONT FIRST');
       return;
     }
@@ -583,23 +582,24 @@
     }
     for (const [cx, cy] of c.cells) state.yard[cy * state.yardW + cx] = null;
     if (state.hover === c) state.hover = null;
+    const [sx, sy] = yardCenter(c);
+    c.x = sx; c.y = sy;
     c.state = 'exiting';
-    c.anim = { u: 0, v: 4, end: steps + c.len / 2 + 0.9 };
-    tick(520, 0.025);
+    c.anim = { phase: 'straight', heading: HEADINGS[c.dir], v: 150, vertical: c.dir === 0 || c.dir === 2 };
   }
 
   function tapTrack(c) {
     const i = state.sidings.indexOf(null);
-    if (i < 0) { // sidings full: roll it back to its old yard spot (always free, path still clear)
-      const [tx, ty] = yardCenter(c);
-      flyTo(c, tx, ty + SIDE_H / 2, 'yard', 1, 0.85);
+    if (i < 0) { // sidings full: it goes back to its old yard spot (always free, path still clear)
+      c.state = 'toYard';
+      c.anim = { phase: 'track', boost: L.trackLen / LAP_SECONDS };
       flashHint('SIDINGS FULL · CART SENT BACK TO THE YARD');
       return;
     }
     state.sidings[i] = c;
     c.siding = i;
-    const [tx, ty] = sidingCenter(i);
-    flyTo(c, tx, ty, 'siding', 1, sidingScale(c));
+    c.state = 'toSiding';
+    c.anim = { phase: 'track', boost: L.trackLen / LAP_SECONDS };
   }
 
   function tapSiding(c) {
@@ -607,8 +607,8 @@
     if (trackCount() >= TRACK_CAP) { flashHint('THE TRACK IS FULL'); return; }
     state.sidings[c.siding] = null;
     c.siding = -1;
-    const [ex, ey] = entrance();
-    flyTo(c, ex, ey, 'track', sidingScale(c), 1);
+    c.state = 'rolling';
+    c.anim = { v: 40, dirX: c.x < L.W / 2 ? -1 : 1, s: sidingScale(c) };
   }
 
   // Arc a cart to a new spot. s0/s1 scale it on the way (sidings are
@@ -617,6 +617,27 @@
     const dur = clamp(Math.hypot(tx - c.x, ty - c.y) / 650, 0.42, 0.75);
     c.anim = { t: 0, dur, x0: c.x, y0: c.y, tx, ty, to, s0, s1, morph };
     c.state = 'flying';
+  }
+
+  // ---------- Driving ----------
+  const HEADINGS = [-Math.PI / 2, 0, Math.PI / 2, Math.PI]; // up, right, down, left
+  const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+  const offScreen = (c, m) => c.x < -m || c.x > L.W + m || c.y < -m || c.y > L.H + m;
+
+  // Ride along the track into the right-hand tunnel, without passing the
+  // cart in front. Returns true once the cart is out of sight.
+  function driveIntoTunnel(c, dt) {
+    const a = c.anim, cruise = L.trackLen / LAP_SECONDS;
+    a.boost = Math.min(cruise * 3.2, a.boost + 700 * dt);
+    let next = c.ring + a.boost * dt;
+    for (const o of state.carts) {
+      if (o === c || o.state !== 'track' || o.ring <= c.ring) continue;
+      next = Math.min(next, Math.max(c.ring, o.ring - (sideW(o) + sideW(c)) / 2 - 6));
+    }
+    c.ring = next;
+    c.x = L.trackX0 - 30 + c.ring;
+    c.y = L.trackY;
+    return c.ring > L.ringVisible + 10;
   }
 
   // ---------- Simulation ----------
@@ -694,17 +715,67 @@
           break;
         }
         case 'exiting': {
+          // Drive out the way the arrow points. Carts heading up or down turn
+          // toward the nearer side once they clear the yard. Off screen, they
+          // wait in the tunnel and roll out onto the track.
           const a = c.anim;
-          a.v = Math.min(18, a.v + 60 * dt);
-          a.u += a.v * dt;
-          const [x, y] = yardCenter(c, a.u);
-          c.x = x; c.y = y;
-          const out = x < L.yardX - L.g * 0.3 || x > L.yardX + L.yardW + L.g * 0.3 ||
-                      y < L.yardY - L.g * 0.3 || y > L.yardY + L.yardH + L.g * 0.3;
-          if (a.u >= a.end || out) {
-            c.y += SIDE_H / 2; // switch to side view, anchored at the wheels
-            const [ex, ey] = entrance();
-            flyTo(c, ex, ey, 'track', 0.8, 1, true);
+          a.v = Math.min(620, a.v + 1000 * dt);
+          const d = a.v * dt;
+          if (a.phase === 'straight' && a.vertical &&
+              (c.y < L.yardY - L.g * 0.8 || c.y > L.yardY + L.yardH + L.g * 0.8)) {
+            a.phase = 'turn';
+            a.target = c.x < L.W / 2 ? Math.PI : 0;
+          }
+          if (a.phase === 'turn') {
+            const diff = angleDiff(a.target, a.heading), turn = d / (L.g * 0.9);
+            if (Math.abs(diff) <= turn) { a.heading = a.target; a.phase = 'out'; }
+            else a.heading += Math.sign(diff) * turn;
+          }
+          c.x += Math.cos(a.heading) * d;
+          c.y += Math.sin(a.heading) * d;
+          if (offScreen(c, c.len * L.g)) { c.state = 'queued'; c.anim = null; }
+          break;
+        }
+        case 'rolling': {
+          const a = c.anim;
+          a.v = Math.min(520, a.v + 800 * dt);
+          c.x += a.dirX * a.v * dt;
+          if (offScreen(c, 60)) { c.state = 'queued'; c.anim = null; }
+          break;
+        }
+        case 'toSiding': {
+          const a = c.anim;
+          if (a.phase === 'track') {
+            if (driveIntoTunnel(c, dt)) {
+              const [sx, sy] = sidingCenter(c.siding);
+              a.phase = 'in'; a.t = 0; a.x0 = L.W + 60; a.tx = sx;
+              c.x = a.x0; c.y = sy;
+            }
+          } else {
+            a.t = Math.min(1, a.t + dt / 0.8);
+            c.x = lerp(a.x0, a.tx, 1 - (1 - a.t) ** 3); // roll in and ease to a stop
+            if (a.t >= 1) c.state = 'siding';
+          }
+          break;
+        }
+        case 'toYard': {
+          const a = c.anim;
+          if (a.phase === 'track') {
+            if (driveIntoTunnel(c, dt)) {
+              // reverse back into its old spot along its own lane
+              const [dx, dy] = DIRS[c.dir];
+              let x = c.hx + dx, y = c.hy + dy, steps = 0;
+              while (x >= 0 && y >= 0 && x < state.yardW && y < state.yardH) { steps++; x += dx; y += dy; }
+              a.phase = 'in'; a.t = 0; a.u0 = steps + c.len / 2 + 0.9;
+            }
+          } else {
+            a.t = Math.min(1, a.t + dt / 0.9);
+            a.u = a.u0 * (1 - a.t) ** 3;
+            [c.x, c.y] = yardCenter(c, a.u);
+            if (a.t >= 1) {
+              c.state = 'yard';
+              for (const [cx, cy] of c.cells) state.yard[cy * state.yardW + cx] = c;
+            }
           }
           break;
         }
@@ -932,13 +1003,23 @@
     // Carts in motion and on the track
     ctx.save();
     ctx.beginPath(); ctx.rect(L.trackX0 + 4, 0, L.trackLen - 8, L.H); ctx.clip();
-    for (const c of state.carts) if (c.state === 'track') drawSideCart(c, c.x, c.y, 1);
+    for (const c of state.carts) {
+      const onRails = c.state === 'track' || ((c.state === 'toSiding' || c.state === 'toYard') && c.anim.phase === 'track');
+      if (onRails) drawSideCart(c, c.x, c.y, 1);
+    }
     ctx.restore();
     drawTunnels();
     for (const c of state.carts) {
       if (c.state === 'flying') drawFlying(c);
       if (c.state === 'leaving') drawSideCart(c, c.x, c.y, c.alpha, 1 + 0.12 * ease(Math.min(1, c.anim.t * 2)));
-      if (c.state === 'exiting') drawTopCart(c, c.x, c.y);
+      if (c.state === 'exiting') drawTopCartHeading(c, c.x, c.y, c.anim.heading);
+      if (c.state === 'rolling') drawSideCart(c, c.x, c.y, 1, c.anim.s);
+      if (c.state === 'toSiding' && c.anim.phase === 'in') drawSideCart(c, c.x, c.y, 1, sidingScale(c));
+      if (c.state === 'toYard' && c.anim.phase === 'in') {
+        ctx.save(); ctx.globalAlpha = Math.min(1, c.anim.t / 0.3);
+        drawTopCart(c, c.x, c.y);
+        ctx.restore();
+      }
     }
     // Falling grains, stretched a little as they speed up
     for (const p of state.particles) {
@@ -1115,6 +1196,20 @@
 
   // Cart from above: wheels at the corners, a lit body, a recessed bin and
   // a bold arrow showing which way it rolls.
+  // Top view at any heading: draw it at the nearest of the four directions,
+  // then rotate by what's left over (used while a cart turns).
+  function drawTopCartHeading(c, cx, cy, heading) {
+    const k = ((Math.round(heading / (Math.PI / 2)) % 4) + 4) % 4; // 0 right, 1 down, 2 left, 3 up
+    const dir = [1, 2, 3, 0][k];
+    const rest = angleDiff(heading, HEADINGS[dir]);
+    const proxy = Object.create(c);
+    proxy.dir = dir;
+    ctx.save();
+    ctx.translate(cx, cy); ctx.rotate(rest);
+    drawTopCart(proxy, 0, 0);
+    ctx.restore();
+  }
+
   function drawTopCart(c, cx, cy, lifted = false) {
     const g = L.g, horiz = c.dir === 1 || c.dir === 3;
     const w = (horiz ? c.len * g : g) - 7, h = (horiz ? g : c.len * g) - 7;
