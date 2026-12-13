@@ -333,6 +333,36 @@
     return placed;
   }
 
+  // ---------- Theme ----------
+  // Colors for everything drawn on the canvas. `shadowOf(a)` is a soft shadow of
+  // strength a (warm brown in light mode, deeper and neutral in dark mode).
+  const THEMES = {
+    light: {
+      frame: '#fffaf3', frameShadow: 'rgba(90,70,40,0.16)', line: '#e4dacb', picBg: '#fcf9f4',
+      glow: '255,244,220', glowA: 0.22, vignette: 'rgba(70,45,20,0.16)', glass: 'rgba(60,40,20,0.14)',
+      bed0: '#efe6d9', bed1: '#e2d6c5', sleeper: '#d3c2a8', rail: '#a99a85', railHi: 'rgba(255,255,255,0.7)',
+      pill: '#fffdf9', pillFull: '#f3dcd2', dotOn: '#8a8378', dotOff: '#e4dacb', pillText: '#6f685e',
+      tunnel0: '#efe5d7', tunnel1: '#ddd0bd', tunnelEdge: '#d6c8b4', mouth: '70,55,40', pebble: '#cfc0aa',
+      yard: 'rgba(236,226,212,0.55)', yardEdge: 'rgba(214,200,180,0.6)', yardDot: '#e3d8c8',
+      wheel: '#45413b', chassis: '#4b4741', tyre: '#3f3b36',
+      label: '#a69e92', siding: '#fffdf9', sidingRail: '#ddd0bd', buffer: '#d6c8b4',
+      shadowRGB: '60,40,20', shadowK: 1,
+    },
+    dark: {
+      frame: '#2b2723', frameShadow: 'rgba(0,0,0,0.5)', line: '#3d3731', picBg: '#1d1a17',
+      glow: '255,226,180', glowA: 0.12, vignette: 'rgba(0,0,0,0.32)', glass: 'rgba(0,0,0,0.4)',
+      bed0: '#38322b', bed1: '#2c2823', sleeper: '#4a4238', rail: '#8c7f6d', railHi: 'rgba(255,255,255,0.16)',
+      pill: '#2c2824', pillFull: '#4a2f27', dotOn: '#c2b8a8', dotOff: '#4a433b', pillText: '#cfc5b6',
+      tunnel0: '#3b352e', tunnel1: '#2d2924', tunnelEdge: '#4b443a', mouth: '0,0,0', pebble: '#51483d',
+      yard: 'rgba(48,43,37,0.6)', yardEdge: 'rgba(78,70,60,0.7)', yardDot: '#433c34',
+      wheel: '#6b645a', chassis: '#5d574f', tyre: '#5a544c',
+      label: '#7f766b', siding: '#2a2622', sidingRail: '#4a433a', buffer: '#5a5146',
+      shadowRGB: '0,0,0', shadowK: 2.2,
+    },
+  };
+  let T = THEMES.light;
+  const shadowOf = (a) => `rgba(${T.shadowRGB},${Math.min(0.85, a * T.shadowK)})`;
+
   // ---------- State ----------
   const state = {
     scene: 0, palette: null, shades: [], rgb32: null, hex: [], dark: [], tint: [], labels: [],
@@ -1033,17 +1063,17 @@
   function drawPicture() {
     // Frame
     ctx.save();
-    ctx.shadowColor = 'rgba(90,70,40,0.16)'; ctx.shadowBlur = 26; ctx.shadowOffsetY = 9;
+    ctx.shadowColor = T.frameShadow; ctx.shadowBlur = 26; ctx.shadowOffsetY = 9;
     roundRect(L.frameX, L.frameY, L.frameW, L.frameH, 16);
-    ctx.fillStyle = '#fffaf3'; ctx.fill();
+    ctx.fillStyle = T.frame; ctx.fill();
     ctx.restore();
     roundRect(L.frameX + 0.5, L.frameY + 0.5, L.frameW - 1, L.frameH - 1, 16);
-    ctx.strokeStyle = '#e4dacb'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.strokeStyle = T.line; ctx.lineWidth = 1; ctx.stroke();
 
     ctx.save();
     roundRect(L.picX, L.picY, L.picW, L.picH, 10);
     ctx.clip();
-    ctx.fillStyle = '#fcf9f4';
+    ctx.fillStyle = T.picBg;
     ctx.fillRect(L.picX, L.picY, L.picW, L.picH);
     // A faint memory of the original picture shows where sand has gone.
     ctx.imageSmoothingEnabled = false;
@@ -1058,21 +1088,21 @@
     // Warm light from the sun, and a soft vignette.
     const sx = L.picX + state.sun.x * L.picW, sy = L.picY + state.sun.y * L.picH;
     const glow = ctx.createRadialGradient(sx, sy, 0, sx, sy, L.picW * 0.8);
-    glow.addColorStop(0, 'rgba(255,244,220,0.22)');
-    glow.addColorStop(0.5, 'rgba(255,244,220,0.06)');
-    glow.addColorStop(1, 'rgba(255,244,220,0)');
+    glow.addColorStop(0, `rgba(${T.glow},${T.glowA})`);
+    glow.addColorStop(0.5, `rgba(${T.glow},${T.glowA * 0.27})`);
+    glow.addColorStop(1, `rgba(${T.glow},0)`);
     ctx.fillStyle = glow;
     ctx.fillRect(L.picX, L.picY, L.picW, L.picH);
     const cx = L.picX + L.picW / 2, cy = L.picY + L.picH / 2;
     const vig = ctx.createRadialGradient(cx, cy, L.picH * 0.35, cx, cy, L.picW * 0.72);
-    vig.addColorStop(0, 'rgba(70,45,20,0)');
-    vig.addColorStop(1, 'rgba(70,45,20,0.16)');
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, T.vignette);
     ctx.fillStyle = vig;
     ctx.fillRect(L.picX, L.picY, L.picW, L.picH);
     // inner shadow along the top edge, like glass set into the frame
     const top = ctx.createLinearGradient(0, L.picY, 0, L.picY + 8);
-    top.addColorStop(0, 'rgba(60,40,20,0.14)');
-    top.addColorStop(1, 'rgba(60,40,20,0)');
+    top.addColorStop(0, T.glass);
+    top.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = top;
     ctx.fillRect(L.picX, L.picY, L.picW, 8);
     ctx.restore();
@@ -1083,18 +1113,18 @@
     // Ballast bed
     roundRect(L.trackX0, y - 2, L.trackLen, 11, 5);
     const bed = ctx.createLinearGradient(0, y - 2, 0, y + 9);
-    bed.addColorStop(0, '#efe6d9'); bed.addColorStop(1, '#e2d6c5');
+    bed.addColorStop(0, T.bed0); bed.addColorStop(1, T.bed1);
     ctx.fillStyle = bed; ctx.fill();
     // Sleepers
-    ctx.fillStyle = '#d3c2a8';
+    ctx.fillStyle = T.sleeper;
     for (let x = L.trackX0 + 14; x < L.trackX1 - 10; x += 11) {
       roundRect(x - 2, y + 1, 4, 6, 1); ctx.fill();
     }
     // Rail with a highlight
     ctx.lineCap = 'round';
-    ctx.strokeStyle = '#a99a85'; ctx.lineWidth = 2;
+    ctx.strokeStyle = T.rail; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(L.trackX0 + 6, y + 1); ctx.lineTo(L.trackX1 - 6, y + 1); ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 0.75;
+    ctx.strokeStyle = T.railHi; ctx.lineWidth = 0.75;
     ctx.beginPath(); ctx.moveTo(L.trackX0 + 6, y + 0.4); ctx.lineTo(L.trackX1 - 6, y + 0.4); ctx.stroke();
     ctx.lineCap = 'butt';
     // Capacity pill, one dot per slot
@@ -1105,13 +1135,13 @@
     const w = tw + 22 + TRACK_CAP * 7 + 4;
     const px = L.W / 2 - w / 2;
     roundRect(px, L.pillY - 9, w, 18, 9);
-    ctx.fillStyle = n >= TRACK_CAP ? '#f3dcd2' : '#fffdf9'; ctx.fill();
-    ctx.strokeStyle = '#e4dacb'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = n >= TRACK_CAP ? T.pillFull : T.pill; ctx.fill();
+    ctx.strokeStyle = T.line; ctx.lineWidth = 1; ctx.stroke();
     for (let i = 0; i < TRACK_CAP; i++) {
       ctx.beginPath(); ctx.arc(px + 12 + i * 7, L.pillY, 2.3, 0, Math.PI * 2);
-      ctx.fillStyle = i < n ? '#8a8378' : '#e4dacb'; ctx.fill();
+      ctx.fillStyle = i < n ? T.dotOn : T.dotOff; ctx.fill();
     }
-    ctx.fillStyle = '#6f685e'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = T.pillText; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillText(txt, px + 12 + TRACK_CAP * 7 + 4, L.pillY + 1);
   }
 
@@ -1126,9 +1156,9 @@
       ctx.bezierCurveTo(-16, -30, 14, -34, 16, 9);
       ctx.closePath();
       const g = ctx.createLinearGradient(0, -32, 0, 9);
-      g.addColorStop(0, '#efe5d7'); g.addColorStop(1, '#ddd0bd');
+      g.addColorStop(0, T.tunnel0); g.addColorStop(1, T.tunnel1);
       ctx.fillStyle = g; ctx.fill();
-      ctx.strokeStyle = '#d6c8b4'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.strokeStyle = T.tunnelEdge; ctx.lineWidth = 1; ctx.stroke();
       // dark mouth facing the track
       ctx.beginPath();
       ctx.moveTo(4, 8);
@@ -1137,10 +1167,10 @@
       ctx.quadraticCurveTo(16, -10, 15.5, 8);
       ctx.closePath();
       const m = ctx.createLinearGradient(4, 0, 16, 0);
-      m.addColorStop(0, 'rgba(70,55,40,0.55)'); m.addColorStop(1, 'rgba(70,55,40,0.12)');
+      m.addColorStop(0, `rgba(${T.mouth},0.6)`); m.addColorStop(1, `rgba(${T.mouth},0.14)`);
       ctx.fillStyle = m; ctx.fill();
       // pebbles
-      ctx.fillStyle = '#cfc0aa';
+      ctx.fillStyle = T.pebble;
       for (const [px, py, r] of [[-8, -6, 1.4], [-3, -16, 1], [-10, 3, 1.1]]) {
         ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
       }
@@ -1152,7 +1182,7 @@
       const bx = L.trackX0, by = L.trackY - 50;
       ctx.beginPath(); ctx.arc(bx, by, 8, 0, Math.PI * 2);
       ctx.fillStyle = state.hex[waiting[0].role]; ctx.fill();
-      ctx.strokeStyle = '#fffdf9'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.strokeStyle = T.pill; ctx.lineWidth = 2; ctx.stroke();
       ctx.font = `700 11px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillStyle = luminance(state.hex[waiting[0].role]) > 0.6 ? '#4b4741' : '#fffdf9';
       ctx.fillText(String(waiting.length), bx, by + 0.5);
@@ -1161,9 +1191,9 @@
 
   function drawYard() {
     roundRect(L.yardX - 8, L.yardY - 8, L.yardW + 16, L.yardH + 16, 16);
-    ctx.fillStyle = 'rgba(236, 226, 212, 0.55)'; ctx.fill();
-    ctx.strokeStyle = 'rgba(214, 200, 180, 0.6)'; ctx.lineWidth = 1; ctx.stroke();
-    ctx.fillStyle = '#e3d8c8';
+    ctx.fillStyle = T.yard; ctx.fill();
+    ctx.strokeStyle = T.yardEdge; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = T.yardDot;
     for (let y = 1; y < state.yardH; y++) {
       for (let x = 1; x < state.yardW; x++) {
         ctx.beginPath(); ctx.arc(L.yardX + x * L.g, L.yardY + y * L.g, 1.2, 0, Math.PI * 2); ctx.fill();
@@ -1222,12 +1252,12 @@
       for (const side of [0, 1]) {
         if (horiz) roundRect(x + w * f - wl / 2, side ? y + h - 1 : y - wt + 1, wl, wt, 1.5);
         else roundRect(side ? x + w - 1 : x - wt + 1, y + h * f - wl / 2, wt, wl, 1.5);
-        ctx.fillStyle = '#45413b'; ctx.fill();
+        ctx.fillStyle = T.wheel; ctx.fill();
       }
     }
     // body, lit from the top left
     ctx.save();
-    ctx.shadowColor = lifted ? 'rgba(70,50,30,0.32)' : 'rgba(70,50,30,0.2)';
+    ctx.shadowColor = lifted ? shadowOf(0.32) : shadowOf(0.2);
     ctx.shadowBlur = lifted ? 12 : 6; ctx.shadowOffsetY = lifted ? 5 : 2.5;
     roundRect(x, y, w, h, 8);
     const body = ctx.createLinearGradient(x, y, x + w * 0.6, y + h);
@@ -1284,11 +1314,11 @@
     ctx.save();
     ctx.globalAlpha = alpha;
     // soft shadow on the rails
-    ctx.fillStyle = 'rgba(60,40,20,0.13)';
+    ctx.fillStyle = shadowOf(0.13);
     ctx.beginPath(); ctx.ellipse(x, yBase + 1.5, w * 0.52, 2.4 * scale, 0, 0, Math.PI * 2); ctx.fill();
     // chassis
     roundRect(x - w * 0.42, bottom - 1.5 * scale, w * 0.84, 3.5 * scale, 1.5 * scale);
-    ctx.fillStyle = '#4b4741'; ctx.fill();
+    ctx.fillStyle = T.chassis; ctx.fill();
     // body
     const body = () => {
       const r = 3.5 * scale;
@@ -1362,7 +1392,7 @@
     for (const fx of [-0.29, 0.29]) {
       const wx = x + w * fx, wy = yBase - wr;
       ctx.beginPath(); ctx.arc(wx, wy, wr, 0, Math.PI * 2);
-      ctx.fillStyle = '#3f3b36'; ctx.fill();
+      ctx.fillStyle = T.tyre; ctx.fill();
       ctx.strokeStyle = '#a59b8e'; ctx.lineWidth = 0.9 * scale;
       ctx.beginPath(); ctx.arc(wx, wy, wr * 0.62, 0, Math.PI * 2); ctx.stroke();
       ctx.beginPath();
@@ -1402,22 +1432,22 @@
 
   function drawSidings() {
     ctx.font = `700 10px ${FONT}`;
-    ctx.fillStyle = '#a69e92'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = T.label; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     ctx.fillText('S I D I N G S', L.W / 2, L.sidingY - 4);
     for (let i = 0; i < state.sidings.length; i++) {
       const x = L.sidingX + i * (L.sidingW + 8);
       ctx.save();
-      ctx.shadowColor = 'rgba(90,70,40,0.08)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
+      ctx.shadowColor = shadowOf(0.08); ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
       roundRect(x, L.sidingY + 2, L.sidingW, L.sidingH - 4, 12);
-      ctx.fillStyle = '#fffdf9'; ctx.fill();
+      ctx.fillStyle = T.siding; ctx.fill();
       ctx.restore();
       roundRect(x, L.sidingY + 2, L.sidingW, L.sidingH - 4, 12);
-      ctx.strokeStyle = '#e4dacb'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.strokeStyle = T.line; ctx.lineWidth = 1; ctx.stroke();
       const [sx, sy] = sidingCenter(i);
       // a short length of rail with buffer stops
-      ctx.strokeStyle = '#ddd0bd'; ctx.lineWidth = 1.5;
+      ctx.strokeStyle = T.sidingRail; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.moveTo(sx - L.sidingW / 2 + 8, sy + 0.5); ctx.lineTo(sx + L.sidingW / 2 - 8, sy + 0.5); ctx.stroke();
-      ctx.fillStyle = '#d6c8b4';
+      ctx.fillStyle = T.buffer;
       for (const ex of [sx - L.sidingW / 2 + 7, sx + L.sidingW / 2 - 9]) { roundRect(ex, sy - 4, 2, 5, 1); ctx.fill(); }
       const c = state.sidings[i];
       if (c && c.state === 'siding') drawSideCart(c, sx, sy, 1, Math.min(1, (L.sidingW - 10) / sideW(c)));
@@ -1510,6 +1540,31 @@
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
     o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.16);
   }
+
+  // Dark mode: follows the device setting until the player picks one.
+  const themeBtn = $('themeBtn');
+  const darkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  let themePref = store.get('sandfall.theme', 'auto'); // 'auto' | 'light' | 'dark'
+  function applyTheme() {
+    const dark = themePref === 'dark' || (themePref === 'auto' && !!darkQuery && darkQuery.matches);
+    T = dark ? THEMES.dark : THEMES.light;
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    themeBtn.classList.toggle('is-dark', dark);
+    themeBtn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', dark ? '#141216' : '#1d1b20');
+  }
+  themeBtn.addEventListener('click', () => {
+    themePref = T === THEMES.dark ? 'light' : 'dark';
+    store.set('sandfall.theme', themePref);
+    applyTheme();
+  });
+  if (darkQuery) {
+    const onChange = () => { if (themePref === 'auto') applyTheme(); };
+    if (darkQuery.addEventListener) darkQuery.addEventListener('change', onChange);
+    else if (darkQuery.addListener) darkQuery.addListener(onChange);
+  }
+  applyTheme();
 
   soundBtn.addEventListener('click', () => {
     initAudio();
