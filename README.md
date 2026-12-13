@@ -20,13 +20,14 @@ Open `index.html` in a browser, or run `npx serve .` from this folder.
 ## Tuning (top of `game.js`)
 | Setting | What it does |
 |---|---|
-| `COLS`, `ROWS` | Picture resolution in grains |
+| `COLS`, `ROWS` | Picture resolution in grains (120 × 80 = 9,600 grains) |
 | `TRACK_CAP` | How many carts fit on the track |
 | `LAP_SECONDS` | How long a cart takes to cross the track (higher is calmer) |
 | `PULL_RATE` | How fast sand pours into a passing cart |
 | `CART_TARGETS` | Small and large cart capacities |
 | `YARD_COLS`, `YARD_ROWS` | Starting yard size (it grows if a level needs more room) |
 | `START_SIDINGS` | How many sidings you start with |
-| `PALETTES` | Scene names and colors |
+| `SHADE_STEPS` | Tone steps within each color, used for gradients, ripples and furrows |
+| `PALETTES` | Scene names and colors (six scenes, then they repeat with new layouts) |
 
 Levels are generated from a seed and are always solvable. The game simulates draining the picture to decide which carts exist, then packs the yard so a valid release order always exists.
