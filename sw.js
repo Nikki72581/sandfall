@@ -10,12 +10,13 @@
  * Raise that number (here and in index.html) whenever those files change, so
  * a new page can never run with an old cached script.
  */
-const VERSION = 'v7';
+const VERSION = 'v8';
 const CACHE = `sandfall-${VERSION}`;
 const CORE = [
-  '/', '/index.html', '/style.css?v=8', '/game.js?v=8', '/pwa.js?v=8',
+  '/', '/index.html', '/style.css?v=9', '/game.js?v=9', '/pwa.js?v=9',
   '/manifest.webmanifest', '/favicon.svg',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/icon.svg',
+  '/icons/games/pour.svg', '/icons/games/untangle.svg',
 ];
 
 self.addEventListener('install', (event) => {

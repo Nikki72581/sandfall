@@ -2438,7 +2438,7 @@
   // One menu serves as the title screen at launch and the pause screen
   // during play. While it's open the game is paused (still drawn, not run).
   const menuEl = $('menu');
-  const panes = { main: $('menuMain'), scenes: $('menuScenes'), settings: $('menuSettings'), confirm: $('menuConfirm') };
+  const panes = { main: $('menuMain'), scenes: $('menuScenes'), settings: $('menuSettings'), games: $('menuGames'), confirm: $('menuConfirm') };
   let menuMode = 'title';   // 'title' | 'pause'
   let confirmAction = null;
 
@@ -2597,6 +2597,7 @@
     }));
   $('mScenes').addEventListener('click', () => { buildSceneList(); showPane('scenes'); });
   $('mSettings').addEventListener('click', () => { refreshSettings(); showPane('settings'); });
+  $('mGames').addEventListener('click', () => showPane('games'));
   $('confirmYes').addEventListener('click', () => { const a = confirmAction; confirmAction = null; if (a) a(); });
   menuEl.addEventListener('click', (e) => { if (e.target.closest('[data-back]')) { refreshMain(); showPane('main'); } });
 
