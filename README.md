@@ -11,7 +11,7 @@ There are six landscapes, each with its own palette: **River Valley** (a winding
 - **Collecting sand:** each cart opens a small gate under itself as it passes. Grains of its color pour through in a stream, and the sand above collapses into a funnel. Full carts leave the track.
 - **Sidings:** tap a cart on the track to park it on a siding, and tap it again to send it back out. When every siding is full, tapping a track cart sends it back to its old spot in the yard, so you can never get stuck.
 
-**Hint:** the lightbulb (top left) points at one useful move for a few seconds: a free cart whose color is at the bottom, a parked cart that can go back out, or a cart to park when the track is jammed. It then rests for a few seconds before you can ask again.
+**Hint:** the lightbulb (top left) points at one useful move for a few seconds: the waiting cart (free in the yard or parked) with the most of its color along the bottom, a cart to park when the track is jammed, or a track cart that is barely filling while another color covers the bottom. It then rests for a few seconds before you can ask again.
 
 **First-time walkthrough:** on a new player's first scene, a bubble points at what to do (tap a cart, watch it fill, park one on a siding, hold to fast-forward) and moves on as you do each step. Skip it any time; replay it from Settings → Show tutorial.
 
@@ -20,6 +20,12 @@ There are six landscapes, each with its own palette: **River Valley** (a winding
 **Scenes gallery:** Scenes in the menu shows your collection: every finished picture (replay any of them), the scene you're on with its progress, and the next locked one. Thumbnails are drawn from each scene's seed, so they take no storage.
 
 **Saving:** progress saves automatically every few seconds and whenever you switch away or close the game, so reopening picks up exactly where you left off. Each scene keeps its own save, so you can switch scenes from the menu without losing your place. Restart scene or finishing a scene clears that scene's save.
+
+**Difficulty:** scenes ease in. Scenes 1–2 use four colors (the least-used colors are folded into their closest neighbour), scenes 3–5 use five, and from scene 6 all six. Carts start bigger, so there are fewer of them (about 14–16 at first), in a roomier yard where fewer carts block each other. By scene 10 everything is at full strength (about 22–25 carts in a tight yard). The curve is set by `difficulty()` in `game.js`.
+
+**Scene complete:** when the last cart fills, sand rains back into the empty frame and settles into the finished picture, bottom rows first, before the Scene Complete card appears. It takes about three seconds; tap to skip.
+
+**Sound:** the sand hisses as it pours, a cart rumbles softly as it rolls out of the tunnel onto the track, and a bell rings when one fills. Taps make no sound. Settings → Ambience adds a soft background pad and breeze (on by default). The mute button silences everything, and nothing plays until you've tapped something. All of it is synthesized with Web Audio, so there are no sound files.
 
 **Fast forward:** press and hold any empty spot on the board to run the game at 3x speed; let go to ease back to normal.
 
@@ -62,10 +68,15 @@ Open `index.html` in a browser, or run `npx serve .` (or `python3 -m http.server
 | `TRACK_CAP` | How many carts fit on the track |
 | `LAP_SECONDS` | How long a cart takes to cross the track (higher is calmer) |
 | `PULL_RATE` | How fast sand pours into a passing cart |
-| `CART_TARGETS` | Small and large cart capacities |
+| `CART_TARGETS` | Small and large cart capacities (scaled per scene by the difficulty curve) |
+| `RAMP_SCENES` | How many scenes the difficulty curve takes to reach full strength |
+| `REBUILD_SECONDS` | How long the end-of-scene picture rebuild takes |
+| `AMB_LEVEL`, `AMB_CHORD_SECONDS` | Ambience volume, and how long each chord lasts |
 | `YARD_COLS`, `YARD_ROWS` | Starting yard size (it grows if a level needs more room) |
 | `START_SIDINGS` | How many sidings you start with |
 | `SHADE_STEPS` | Tone steps within each color, used for gradients, ripples and furrows |
 | `PALETTES` | Scene names and colors (six scenes, then they repeat with new layouts) |
 
-Levels are generated from a seed and are always solvable. The game simulates draining the picture to decide which carts exist, then packs the yard so a valid release order always exists.
+Levels are generated from a seed and are always solvable. The game simulates draining the picture to decide which carts exist, then packs the yard so a valid release order always exists. The difficulty curve only changes how many colors, how big the carts and how tight the packing are, never that guarantee.
+
+**Testing solvability:** `window.sandfall` exposes the game for testing. Auto-play a scene from the browser console by calling `sandfall.startScene(i)`, then repeatedly `sandfall.step(1/30)`, and every 0.4 s act on `sandfall.findHint()` (`tapYard`, `tapTrack` or `tapSiding` on its cart) until `sandfall.state.complete`.

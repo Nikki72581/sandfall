@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=9" />
+  <link rel="stylesheet" href="style.css?v=10" />
   <script>
     // Pick light or dark before the first paint so there's no flash.
     try {
@@ -109,6 +109,12 @@
           </div>
         </div>
         <div class="setting">
+          <span class="setting-label">Ambience</span>
+          <div class="seg" id="segAmbient" role="group" aria-label="Ambience">
+            <button data-v="on">ON</button><button data-v="off">OFF</button>
+          </div>
+        </div>
+        <div class="setting">
           <span class="setting-label">Appearance</span>
           <div class="seg" id="segTheme" role="group" aria-label="Appearance">
             <button data-v="auto">AUTO</button><button data-v="light">LIGHT</button><button data-v="dark">DARK</button>
@@ -121,7 +127,7 @@
           </div>
         </div>
         <button class="menu-btn" id="mTutorial" style="margin-top:14px;width:100%">SHOW TUTORIAL</button>
-        <p class="setting-note">Color symbols add a shape for each color on the carts and under the picture, for colorblind play. Appearance Auto follows your device.</p>
+        <p class="setting-note">Ambience is a soft background track and breeze; Sound off silences everything. Color symbols add a shape for each color on the carts and under the picture, for colorblind play. Appearance Auto follows your device.</p>
         <button class="menu-btn back" data-back>BACK</button>
       </div>
 
@@ -183,7 +189,7 @@
     </div>
   </div>
 
-  <script src="game.js?v=9"></script>
-  <script src="pwa.js?v=9"></script>
+  <script src="game.js?v=10"></script>
+  <script src="pwa.js?v=10"></script>
 </body>
 </html>

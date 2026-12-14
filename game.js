@@ -557,19 +557,60 @@
 
   const COMPOSERS = [null, desertDusk, coastalMorning, autumnOrchard, northernNight, lavenderFields];
 
+  // ---------- Difficulty ----------
+  // Scenes ease in. Early ones use fewer colors (the smallest color is folded
+  // into its closest neighbour), bigger carts (so fewer of them) and a roomier
+  // yard where fewer carts block each other. From scene RAMP_SCENES + 1 on,
+  // everything is at full strength: six colors, smaller carts, a tight yard.
+  // None of this touches solvability: the planner and the yard packing below
+  // guarantee a release order whatever the settings.
+  const RAMP_SCENES = 9;
+  function difficulty(index) {
+    const d = Math.min(1, index / RAMP_SCENES);
+    return {
+      d,
+      colors: d < 0.2 ? 4 : d < 0.55 ? 5 : 6,    // scenes 1-2: 4, 3-5: 5, then 6
+      targets: CART_TARGETS.map((t) => Math.round(t * lerp(1.45, 0.88, d))),
+      blockW: lerp(0.6, 2.8, d),                  // how much packing favours carts that block others
+      nearW: lerp(0.25, 1.1, d),                  // how much it favours hugging neighbours
+    };
+  }
+  // Fold the least-used colors into their nearest neighbour until only
+  // `keep` remain. Returns a role -> role map.
+  function mergeRoles(grid, colors, keep) {
+    const map = [0, 1, 2, 3, 4, 5];
+    const count = new Array(6).fill(0);
+    for (const v of grid) count[v]++;
+    const rgb = colors.map(([, hex]) => mixRGB(hex, 0));
+    let active = map.filter((r) => count[r] > 0);
+    while (active.length > keep) {
+      const r = active.reduce((a, b) => (count[b] < count[a] ? b : a));
+      let best = -1, bestD = Infinity;
+      for (const o of active) {
+        if (o === r) continue;
+        const dd = (rgb[r][0] - rgb[o][0]) ** 2 + (rgb[r][1] - rgb[o][1]) ** 2 + (rgb[r][2] - rgb[o][2]) ** 2;
+        if (dd < bestD) { bestD = dd; best = o; }
+      }
+      for (let k = 0; k < 6; k++) if (map[k] === r) map[k] = best;
+      count[best] += count[r]; count[r] = 0;
+      active = active.filter((a) => a !== r);
+    }
+    return map;
+  }
+
   // ---------- Level planning ----------
   // Simulate draining the picture from the bottom to decide which carts exist
   // (color + capacity) in an order that is always playable.
-  function planCarts(columns, rng) {
+  function planCarts(columns, rng, targets = CART_TARGETS) {
     const cols = columns.map((c) => c.slice());
     let left = cols.reduce((a, c) => a + c.length, 0);
     const seq = [];
-    const minCart = CART_TARGETS[0] * 0.36, maxCart = CART_TARGETS[1] * 1.22;
+    const minCart = targets[0] * 0.36, maxCart = targets[1] * 1.22;
     while (left > 0) {
       const exp = new Array(6).fill(0);
       for (const col of cols) if (col.length) exp[roleOf(col[0])]++;
       const role = weighted(rng, exp.map((e) => e * e));
-      const target = CART_TARGETS[rng() < 0.5 ? 0 : 1];
+      const target = targets[rng() < 0.5 ? 0 : 1];
       let got = 0;
       const open = [];
       for (let c = 0; c < COLS; c++) if (cols[c].length && roleOf(cols[c][0]) === role) open.push(c);
@@ -588,7 +629,7 @@
       }
       seq.push({ role, cap: got });
     }
-    const big = (CART_TARGETS[0] + CART_TARGETS[1]) / 2;
+    const big = (targets[0] + targets[1]) / 2;
     for (const s of seq) s.len = s.cap > big ? 3 : 2;
     return seq;
   }
@@ -596,16 +637,16 @@
   // Place carts so the planned order can always be released:
   // each newly placed cart's exit path is clear of carts placed before it,
   // and we place in reverse order of release.
-  function placeCarts(seq, rng) {
+  function placeCarts(seq, rng, diff = difficulty(RAMP_SCENES)) {
     for (let rows = YARD_ROWS; rows < YARD_ROWS + 8; rows++) {
       for (let attempt = 0; attempt < 40; attempt++) {
-        const res = tryPlace(seq, rng, YARD_COLS, rows);
+        const res = tryPlace(seq, rng, YARD_COLS, rows, diff);
         if (res) return { carts: res, cols: YARD_COLS, rows };
       }
     }
     throw new Error('Could not place carts');
   }
-  function tryPlace(seq, rng, W, H) {
+  function tryPlace(seq, rng, W, H, diff) {
     const occ = new Array(W * H).fill(null);
     const placed = [];
     const inB = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
@@ -643,7 +684,7 @@
                 if (!inB(nx, ny)) near += 0.5; else if (occ[ny * W + nx]) near++;
               }
             }
-            const score = blocks * 2.2 + near + rng() * 2.5;
+            const score = blocks * diff.blockW + near * diff.nearW + rng() * 2.5;
             if (score > bestScore) { bestScore = score; best = { hx, hy, dir: d, cells }; }
           }
         }
@@ -748,6 +789,7 @@
   // catch the light for a few frames, which gives flowing sand its shimmer.
   let glinting = false;
   function renderGrid() {
+    if (state.rebuild) return; // the end-of-scene rebuild owns the picture
     const g = state.grid, mv = state.moving, rgb = state.rgb32, gl = state.glint32;
     let any = false;
     for (let i = 0; i < g.length; i++) {
@@ -767,12 +809,14 @@
     const seed = 2024 + index * 7919;
     const { grid, tone, sun } = generatePicture(seed, compositionOf(index));
     const rng = mulberry32(seed ^ 0x5bd1e995);
+    const diff = difficulty(index);
+    const roles = mergeRoles(grid, pal.colors, diff.colors);
     const values = new Uint8Array(COLS * ROWS);
     for (let i = 0; i < COLS * ROWS; i++) {
       const shade = clamp(Math.round(tone[i] * (SHADES - 1) + (rng() - 0.5) * 2.6), 0, SHADES - 1);
-      values[i] = grid[i] * SHADES + shade + 1;
+      values[i] = roles[grid[i]] * SHADES + shade + 1;
     }
-    return { pal, sun, values, rng };
+    return { pal, sun, values, rng, diff };
   }
   function paletteRGB32(pal) {
     const out = new Uint32Array(pal.colors.length * SHADES);
@@ -784,9 +828,11 @@
   }
 
   function startScene(index, resume = false) {
+    state.rebuild = null; // before anything draws: the rebuild owns the picture while it's set
     state.scene = index;
     store.set('sandfall.scene', index);
-    const { pal, sun, values, rng } = buildPicture(index);
+    const { pal, sun, values, rng, diff } = buildPicture(index);
+    state.target = values; // the finished picture, for the rebuild at the end
     state.palette = pal;
     state.sun = sun;
 
@@ -824,8 +870,8 @@
     gctx.drawImage(pic, 0, 0);
     state.thumb = ghost.toDataURL();
 
-    const seq = planCarts(planCols, rng);
-    const { carts, cols, rows } = placeCarts(seq, rng);
+    const seq = planCarts(planCols, rng, diff.targets);
+    const { carts, cols, rows } = placeCarts(seq, rng, diff);
     state.yardW = cols; state.yardH = rows;
     state.yard = new Array(cols * rows).fill(null);
     state.carts = carts.map((c, i) => ({
@@ -992,6 +1038,7 @@
 
   canvas.addEventListener('pointerdown', (e) => {
     initAudio();
+    if (state.rebuild && !state.rebuild.done) { finishRebuild(); return; } // tap skips the rebuild
     if (state.complete) return;
     const hit = hitTest(...pointerPos(e));
     if (!hit) {
@@ -1253,7 +1300,7 @@
         }
         case 'queued': {
           const [ex, ey] = entrance(); c.x = ex; c.y = ey;
-          if (entranceFree(c)) { c.state = 'track'; c.ring = 0; }
+          if (entranceFree(c)) { c.state = 'track'; c.ring = 0; rumble(c.len); }
           break;
         }
         case 'track': {
@@ -1327,11 +1374,6 @@
       if (f.spin) f.rot += f.spin * dt;
     }
 
-    if (arrivals) updateProgress();
-    updateAudio(arrivals, dt);
-    checkStuck(dt);
-    setHint();
-
     if (!state.complete && state.collected >= state.total) {
       state.complete = true;
       clearSave();
@@ -1341,9 +1383,14 @@
       store.set('sandfall.completed', [...done]);
       store.set('sandfall.unlocked', Math.max(store.get('sandfall.unlocked', 0), state.scene + 1));
       endTutorial(false);
-      celebrate();
-      setTimeout(showComplete, 1200);
+      startRebuild();
     }
+    const rebuildPour = stepRebuild(dt);
+
+    if (arrivals) updateProgress();
+    updateAudio(arrivals + rebuildPour, dt);
+    checkStuck(dt);
+    setHint();
   }
 
   // Room to roll out of the left tunnel: clear of carts ahead, and of carts
@@ -1417,6 +1464,63 @@
         life: 1, dur: 0.6 + Math.random() * 0.4, size: 2 + Math.random() * 2,
         color: i % 3 ? state.hex[role] : '#fff8e8' });
     }
+  }
+
+  // ---------- Scene complete: the picture rebuilds itself ----------
+  // When the last cart fills, sand rains back into the empty frame and
+  // settles into the finished picture, bottom rows first, before the Scene
+  // Complete card appears. Tapping skips to the end. It all happens in the
+  // 180x120 pixel buffer (one pass over the grains a frame), so it's cheap
+  // on phones.
+  const REBUILD_SECONDS = 2.8, REBUILD_FALL = 0.32, REBUILD_DROP = 22; // fall time (s) and distance (grains)
+  function startRebuild() {
+    const arrive = new Float32Array(COLS * ROWS);
+    const wave = Math.random() * Math.PI * 2;
+    const span = REBUILD_SECONDS - REBUILD_FALL - 0.25;
+    for (let r = 0; r < ROWS; r++) {
+      const fromBottom = (ROWS - 1 - r) / (ROWS - 1);
+      for (let c = 0; c < COLS; c++) {
+        // bottom rows land first; a gentle wave across makes it look poured, not wiped
+        const k = clamp(fromBottom * 0.82 + 0.1 * Math.sin(c / COLS * Math.PI * 2 + wave) + Math.random() * 0.06, 0, 1);
+        arrive[r * COLS + c] = REBUILD_FALL + k * span;
+      }
+    }
+    state.rebuild = { t: 0, arrive, done: false };
+    state.hover = null;
+  }
+  function finishRebuild() {
+    const rb = state.rebuild;
+    if (!rb || rb.done) return;
+    rb.done = true;
+    rb.t = REBUILD_SECONDS;
+    paintRebuild();
+    celebrate();
+    setTimeout(showComplete, 650);
+  }
+  // Returns a pour rate for the sand sound while it runs.
+  function stepRebuild(dt) {
+    const rb = state.rebuild;
+    if (!rb || rb.done) return 0;
+    rb.t += dt;
+    if (rb.t >= REBUILD_SECONDS) { finishRebuild(); return 0; }
+    paintRebuild();
+    const e = Math.sin(Math.PI * Math.min(1, rb.t / REBUILD_SECONDS));
+    return 9 * e * (dt / (1 / 60)); // about as loud as a cart filling
+  }
+  function paintRebuild() {
+    const { t, arrive } = state.rebuild;
+    const tv = state.target, rgb = state.rgb32, gl = state.glint32;
+    picPx.fill(0);
+    for (let i = 0; i < tv.length; i++) {
+      const a = arrive[i];
+      if (t >= a) { if (!picPx[i]) picPx[i] = rgb[tv[i] - 1]; continue; }
+      const left = a - t;
+      if (left > REBUILD_FALL) continue;
+      // still falling: drawn a few rows above where it will land, catching the light
+      const j = i - Math.round((left / REBUILD_FALL) ** 2 * REBUILD_DROP) * COLS;
+      if (j >= 0 && !picPx[j]) picPx[j] = gl[tv[i] - 1];
+    }
+    picDirty = true;
   }
 
   // Grains of every color rain down over the board.
@@ -2143,7 +2247,18 @@
   }
 
   // ---------- Sound ----------
-  const audio = { ctx: null, noise: null, muted: store.get('sandfall.muted', false) };
+  // Everything is synthesized with Web Audio, so there are no sound files.
+  // Nothing plays until the player has tapped something (browsers require
+  // it anyway), and the mute button silences it all. Taps make no sound.
+  //  - pour: filtered noise that follows how much sand is falling
+  //  - chime: a soft bell when a cart fills
+  //  - rumble: a low roll when a cart comes out of the tunnel onto the track
+  //  - ambience: an optional slow pad and a breath of wind (Settings → Ambience)
+  const audio = {
+    ctx: null, noise: null, noiseBuf: null, amb: null,
+    muted: store.get('sandfall.muted', false),
+    ambient: store.get('sandfall.ambient', true),
+  };
   soundBtn.classList.toggle('muted', audio.muted);
   function initAudio() {
     if (audio.ctx) { if (audio.ctx.state === 'suspended') audio.ctx.resume(); return; }
@@ -2159,7 +2274,8 @@
       const g = ac.createGain(); g.gain.value = 0;
       src.connect(bp).connect(lp).connect(g).connect(ac.destination);
       src.start();
-      audio.ctx = ac; audio.noise = g;
+      audio.ctx = ac; audio.noise = g; audio.noiseBuf = buf;
+      startAmbience();
     } catch { /* no audio */ }
   }
   function updateAudio(arrivals, dt) {
@@ -2184,13 +2300,92 @@
       o.connect(og).connect(g); o.start(t); o.stop(t + 1.7);
     });
   }
-  function tick(freq, vol) { // soft click for taps and bumps
+
+  // A cart rolling out of the tunnel: low, soft noise that swells and fades
+  // as it passes, with a faint wobble like wheels on rail joints. Longer
+  // carts rumble a little deeper.
+  function rumble(len) {
     if (!audio.ctx || audio.muted) return;
-    const ac = audio.ctx, t = ac.currentTime;
-    const o = ac.createOscillator(), g = ac.createGain();
-    o.type = 'sine'; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * 0.6, t + 0.12);
-    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
-    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.16);
+    const ac = audio.ctx, t = ac.currentTime, dur = 1.1;
+    const src = ac.createBufferSource();
+    src.buffer = audio.noiseBuf;
+    src.playbackRate.value = 0.5;
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(len > 2 ? 150 : 190, t);
+    lp.frequency.linearRampToValueAtTime(len > 2 ? 100 : 130, t + dur);
+    lp.Q.value = 0.8;
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.22, t + 0.18);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const wob = ac.createOscillator(); wob.frequency.value = 7 + Math.random() * 2;
+    const wobG = ac.createGain(); wobG.gain.value = 0.07;
+    wob.connect(wobG).connect(g.gain);
+    src.connect(lp).connect(g).connect(ac.destination);
+    const off = Math.random() * 0.8; // somewhere in the 2 s noise loop, leaving room for the whole roll
+    src.start(t, off, dur + 0.05); wob.start(t); wob.stop(t + dur + 0.05);
+  }
+
+  // Ambience: three soft voices that drift slowly between gentle chords,
+  // plus a whisper of wind that rises and falls. Very quiet by design.
+  const AMB_CHORDS = [
+    [130.81, 196.0, 329.63],  // C  G  E
+    [110.0, 164.81, 261.63],  // A  E  C
+    [87.31, 174.61, 261.63],  // F  F  C
+    [98.0, 146.83, 293.66],   // G  D  D
+  ];
+  const AMB_LEVEL = 0.05, AMB_CHORD_SECONDS = 9;
+  function startAmbience() {
+    const ac = audio.ctx;
+    const master = ac.createGain(); master.gain.value = 0;
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
+    master.connect(lp).connect(ac.destination);
+    const voices = AMB_CHORDS[0].map((f, i) => {
+      const o = ac.createOscillator(); o.type = 'sine'; o.frequency.value = f;
+      const o2 = ac.createOscillator(); o2.type = 'triangle'; o2.frequency.value = f * 1.003; // slow beating
+      const g = ac.createGain(); g.gain.value = i === 0 ? 0.42 : 0.3;
+      const g2 = ac.createGain(); g2.gain.value = 0.12;
+      // each voice breathes at its own pace
+      const lfo = ac.createOscillator(); lfo.frequency.value = 0.05 + i * 0.023;
+      const lfoG = ac.createGain(); lfoG.gain.value = 0.12;
+      lfo.connect(lfoG).connect(g.gain);
+      o.connect(g).connect(master); o2.connect(g2).connect(master);
+      o.start(); o2.start(); lfo.start();
+      return { o, o2 };
+    });
+    // wind: slowed noise through a low band, swelling now and then
+    const wind = ac.createBufferSource(); wind.buffer = audio.noiseBuf; wind.loop = true; wind.playbackRate.value = 0.35;
+    const wbp = ac.createBiquadFilter(); wbp.type = 'bandpass'; wbp.frequency.value = 420; wbp.Q.value = 0.7;
+    const wg = ac.createGain(); wg.gain.value = 0.18;
+    const wl = ac.createOscillator(); wl.frequency.value = 0.07;
+    const wlG = ac.createGain(); wlG.gain.value = 0.14;
+    wl.connect(wlG).connect(wg.gain);
+    wind.connect(wbp).connect(wg).connect(master);
+    wind.start(); wl.start();
+    let chord = 0;
+    setInterval(() => {
+      if (!audio.ctx || audio.ctx.state !== 'running') return;
+      chord = (chord + 1) % AMB_CHORDS.length;
+      const t = ac.currentTime;
+      voices.forEach((v, i) => {
+        const f = AMB_CHORDS[chord][i];
+        v.o.frequency.setTargetAtTime(f, t, 1.6);   // glide, never jump
+        v.o2.frequency.setTargetAtTime(f * 1.003, t, 1.6);
+      });
+    }, AMB_CHORD_SECONDS * 1000);
+    audio.amb = master;
+    updateAmbience();
+  }
+  function updateAmbience() {
+    if (!audio.amb) return;
+    const on = audio.ambient && !audio.muted;
+    audio.amb.gain.setTargetAtTime(on ? AMB_LEVEL : 0, audio.ctx.currentTime, on ? 2.5 : 0.4); // fade in slowly
+  }
+  function setAmbient(on) {
+    audio.ambient = on;
+    store.set('sandfall.ambient', on);
+    initAudio();
+    updateAmbience();
   }
 
   // Dark mode: follows the device setting until the player picks one.
@@ -2225,6 +2420,7 @@
     audio.muted = m;
     store.set('sandfall.muted', audio.muted);
     soundBtn.classList.toggle('muted', audio.muted);
+    updateAmbience();
   }
   soundBtn.addEventListener('click', () => setMuted(!audio.muted));
   $('nextBtn').addEventListener('click', () => { initAudio(); startScene(state.scene + 1); });
@@ -2394,23 +2590,78 @@
   const HINT_SHOW = 4500, HINT_COOLDOWN = 6000;
   const hint = { cart: null, kind: '', until: 0 };
   const hintBtn = $('hintBtn');
+  // How many grains of each color sit along the bottom edge: a cart can only
+  // collect its color where it touches the bottom, so a color with just a
+  // grain or two showing fills a cart at a trickle.
+  const PLENTY = 6;
+  function bottomCounts() {
+    const n = new Array(6).fill(0);
+    for (let k = 0; k < COLS; k++) { const v = state.grid[BOTTOM + k]; if (v) n[gridRole(v)]++; }
+    return n;
+  }
   function findHint() {
     const room = trackCount() < TRACK_CAP;
+    const exp = bottomCounts();
     const onTrack = state.carts.filter((c) => c.state === 'track');
     const visible = onTrack.filter((c) => c.ring <= L.ringVisible - 20);
-    // 1) the track is full and nothing on it can collect: park one
+    const free = state.carts.filter((c) => c.state === 'yard' && freeToLeave(c));
+    const parked = state.sidings.filter((c) => c && c.state === 'siding');
+    const most = (list) => list.reduce((a, c) => (!a || exp[c.role] > exp[a.role] ? c : a), null);
+    // The cart the bottom edge is waiting for: the parked or yard cart, free
+    // or not, whose color covers the most of the bottom. If it's boxed in,
+    // `chain` lists the carts in its way, out to one that is free to leave,
+    // and `lanes` the yard cells their paths cross.
+    const wanted = most([...state.carts.filter((c) => c.state === 'yard'), ...parked]);
+    const plenty = !!wanted && exp[wanted.role] >= PLENTY * 3;
+    const chain = [], lanes = new Set();
+    if (plenty && wanted.state === 'yard') {
+      for (let k = wanted; k && chain.length < 40;) {
+        const [dx, dy] = DIRS[k.dir];
+        let next = null;
+        for (let x = k.hx + dx, y = k.hy + dy; x >= 0 && y >= 0 && x < state.yardW && y < state.yardH; x += dx, y += dy) {
+          lanes.add(y * state.yardW + x);
+          const o = state.yard[y * state.yardW + x];
+          if (o && !next) next = o;
+        }
+        if (!next) break;
+        chain.push(next);
+        k = next;
+      }
+    }
+    const inTheWay = (c) => c.cells.some(([x, y]) => lanes.has(y * state.yardW + x));
+    // 1) the track is full and nothing on it can collect: park one (not one
+    //    that would go home into the wanted cart's way)
     if (!room && !onTrack.some((c) => c.reserved < c.cap && roleExposed(c.role))) {
-      const c = visible.find((k) => !roleExposed(k.role)) || visible[0];
+      const ok = (k) => state.sidings.includes(null) || !inTheWay(k);
+      const c = visible.find((k) => !roleExposed(k.role) && ok(k)) || visible.find(ok) || visible[0];
       if (c) return { cart: c, kind: 'track', text: 'THE TRACK IS JAMMED · TAP THIS CART TO PARK IT' };
     }
+    // 1b) the track is full of carts that are barely filling, while the wanted
+    //     cart's color covers the bottom: park the slowest to make room. With
+    //     the sidings full a parked cart goes home to the yard, so don't pick
+    //     one whose home is in the wanted cart's way.
+    if (!room && visible.length && plenty) {
+      const full = !state.sidings.includes(null);
+      const pool = full && visible.some((c) => !inTheWay(c)) ? visible.filter((c) => !inTheWay(c)) : visible;
+      const slow = pool.reduce((a, c) => (exp[c.role] < exp[a.role] ? c : a));
+      if (exp[slow.role] * 4 < exp[wanted.role]) {
+        return { cart: slow, kind: 'track', text: 'THIS CART IS BARELY FILLING · TAP IT TO MAKE ROOM' };
+      }
+    }
+    if (room && plenty) {
+      if (wanted.state === 'siding') return { cart: wanted, kind: 'siding', text: 'ITS COLOR IS AT THE BOTTOM NOW · TAP TO SEND IT OUT' };
+      if (!chain.length) return { cart: wanted, kind: 'yard', text: 'THIS CART\'S COLOR IS AT THE BOTTOM · TAP IT' };
+      return { cart: chain[chain.length - 1], kind: 'yard', text: 'THIS CART IS IN THE WAY · TAP IT TO CLEAR A PATH' };
+    }
     if (room) {
-      // 2) a parked cart whose color has reached the bottom: send it back out
-      const parked = state.sidings.find((c) => c && c.state === 'siding' && roleExposed(c.role));
-      if (parked) return { cart: parked, kind: 'siding', text: 'ITS COLOR IS AT THE BOTTOM NOW · TAP TO SEND IT OUT' };
-      // 3) a free yard cart whose color is at the bottom
-      const free = state.carts.filter((c) => c.state === 'yard' && freeToLeave(c));
-      const match = free.find((c) => roleExposed(c.role));
-      if (match) return { cart: match, kind: 'yard', text: 'THIS CART\'S COLOR IS AT THE BOTTOM · TAP IT' };
+      // 2) whichever waiting cart has the most of its color at the bottom:
+      //    a parked one goes back out, a free yard one rolls out
+      const best = most([...parked.filter((c) => exp[c.role] >= PLENTY), ...free.filter((c) => roleExposed(c.role))]);
+      if (best && best.state === 'siding') return { cart: best, kind: 'siding', text: 'ITS COLOR IS AT THE BOTTOM NOW · TAP TO SEND IT OUT' };
+      if (best) return { cart: best, kind: 'yard', text: 'THIS CART\'S COLOR IS AT THE BOTTOM · TAP IT' };
+      // 3) only a trickle of a parked cart's color shows, and nothing else can go
+      const trickle = parked.find((c) => roleExposed(c.role));
+      if (trickle && !free.length) return { cart: trickle, kind: 'siding', text: 'ITS COLOR IS AT THE BOTTOM NOW · TAP TO SEND IT OUT' };
       if (free.length) return { cart: free[0], kind: 'yard', text: 'NOTHING FREE MATCHES YET · THIS ONE CAN GET THINGS MOVING' };
     }
     // 4) things are working: suggest speeding up
@@ -2563,11 +2814,16 @@
   function refreshSettings() {
     for (const b of $('segSymbols').children) b.classList.toggle('on', b.dataset.v === (state.symbols ? 'on' : 'off'));
     for (const b of $('segSound').children) b.classList.toggle('on', b.dataset.v === (audio.muted ? 'off' : 'on'));
+    for (const b of $('segAmbient').children) b.classList.toggle('on', b.dataset.v === (audio.ambient ? 'on' : 'off'));
     for (const b of $('segTheme').children) b.classList.toggle('on', b.dataset.v === themePref);
   }
   $('segSound').addEventListener('click', (e) => {
     const v = e.target.dataset && e.target.dataset.v;
     if (v) { setMuted(v === 'off'); refreshSettings(); }
+  });
+  $('segAmbient').addEventListener('click', (e) => {
+    const v = e.target.dataset && e.target.dataset.v;
+    if (v) { setAmbient(v === 'on'); refreshSettings(); }
   });
   $('segSymbols').addEventListener('click', (e) => {
     const v = e.target.dataset && e.target.dataset.v;
@@ -2622,6 +2878,7 @@
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) return;
     saveNow();
+    if (audio.ctx && audio.ctx.state === 'running') audio.ctx.suspend(); // silent in the background; the next tap resumes it
     if (!state.complete) openMenu('pause'); // come back to a paused game, not one that ran without you
   });
   window.addEventListener('pagehide', saveNow);
@@ -2637,7 +2894,7 @@
     draw();
     requestAnimationFrame(frame);
   }
-  const api = { state, tut, hint, findHint, startTutorial, layout: L, thumb: (i) => sceneThumb(i), title: (i) => sceneTitle(i), startScene, speed: 1, tapYard, tapTrack, tapSiding, trackCount, openMenu, closeMenu };
+  const api = { state, tut, hint, findHint, startTutorial, layout: L, thumb: (i) => sceneThumb(i), title: (i) => sceneTitle(i), startScene, step, difficulty, speed: 1, tapYard, tapTrack, tapSiding, trackCount, openMenu, closeMenu };
   window.sandfall = api;
   requestAnimationFrame(frame);
 })();
