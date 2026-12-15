@@ -57,16 +57,6 @@
   }
 
   // A small tile of light and dark specks, laid over sand in the carts.
-  const speckle = (() => {
-    const c = newCanvas(40, 40);
-    const g = c.getContext('2d');
-    const r = mulberry32(7);
-    for (let i = 0; i < 220; i++) {
-      g.fillStyle = r() < 0.5 ? `rgba(255,255,255,${0.15 + r() * 0.2})` : `rgba(40,25,10,${0.08 + r() * 0.12})`;
-      g.fillRect((r() * 40) | 0, (r() * 40) | 0, 1, 1);
-    }
-    return ctx.createPattern(c, 'repeat');
-  })();
 
   // ---------- Theme ----------
   // T holds the colors for everything drawn on the canvas (see looks.js).
@@ -116,10 +106,10 @@
   // a scene index, a date, or a practice level (with `tier`).
   const state = {
     mode: 'journey', which: 0, tier: 'easy', title: '',
-    scene: 0, palette: null, shades: [], rgb32: null, lit32: null, dim32: null, hex: [], dark: [], labels: [],
+    scene: 0, palette: null, shades: [], lut: null, hex: [], dark: [], labels: [],
     // grid: 0 = empty, otherwise (role * SHADES + shade) + 1
     grid: new Uint8Array(COLS * ROWS), pressed: null, moving: new Uint8Array(COLS * ROWS),
-    dirty: true, stepAcc: 0, parity: 0, glint32: null, sun: { x: 0.8, y: 0.15 },
+    dirty: true, stepAcc: 0, parity: 0, sun: { x: 0.8, y: 0.15 },
     carts: [], yard: null, yardW: 0, yardH: 0, hover: null, focus: null,
     sidings: [], ringPhase: 0,
     particles: [], fx: [], bloom: [], waves: [], gold: -1, total: 0, collected: 0, cartsFilled: 0,
@@ -134,36 +124,94 @@
 
   // The picture lives in a COLS x ROWS buffer, one pixel per grain, and is
   // scaled up crisply when drawn. `ghost` keeps the untouched original.
-  const pic = newCanvas(COLS, ROWS);
-  const picCtx = pic.getContext('2d');
-  const picImg = picCtx.createImageData(COLS, ROWS);
-  const picPx = new Uint32Array(picImg.data.buffer);
   let picDirty = true;
-  const ghost = newCanvas(COLS, ROWS);
+  const ghost = newCanvas(COLS * 2, ROWS * 2);
   const shade = newCanvas(COLS, ROWS); // the sand's outline, for the shadow it casts on the back panel
 
   // Copy the grain grid into the picture buffer. Grains that just moved catch
   // the light for a few frames, which gives flowing sand its shimmer. Open
   // slopes are lit from the top left and shaded on the right.
   let glinting = false;
+  //
+  // picCode holds what each cell shows: 0 for nothing, otherwise
+  // light * TONES + tone + 1, where `light` is one of these.
+  const PLAIN = 0, LIT = 1, DIM = 2, GLINT = 3;
+  const TONES = 6 * SHADES;
+  const picCode = new Uint8Array(COLS * ROWS);
   function renderGrid() {
     if (state.rebuild) return; // the end-of-scene rebuild owns the picture
-    const g = state.grid, mv = state.moving, rgb = state.rgb32, gl = state.glint32, lit = state.lit32, dim = state.dim32;
+    const g = state.grid, mv = state.moving;
     let any = false;
     for (let i = 0; i < g.length; i++) {
       const v = g[i];
-      if (!v) { picPx[i] = 0; continue; }
-      if (mv[i]) { mv[i]--; picPx[i] = gl[v - 1]; any = true; continue; }
+      if (!v) { picCode[i] = 0; continue; }
+      if (mv[i]) { mv[i]--; picCode[i] = GLINT * TONES + v; any = true; continue; }
       const x = i % COLS;
-      picPx[i] = (i >= COLS && !g[i - COLS]) || (x && !g[i - 1]) ? lit[v - 1] : x < COLS - 1 && !g[i + 1] ? dim[v - 1] : rgb[v - 1];
+      const light = (i >= COLS && !g[i - COLS]) || (x && !g[i - 1]) ? LIT
+        : x < COLS - 1 && !g[i + 1] ? DIM
+        : i >= 2 * COLS && !g[i - 2 * COLS] ? GLINT : PLAIN; // just under the surface
+      picCode[i] = light * TONES + v;
     }
     glinting = any;
     picDirty = true;
   }
-  const pack = ([r, g, b]) => ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
-  function paletteRGB32(pal) {
-    return Uint32Array.from(pal.colors.flatMap(([, hex]) => SHADE_STEPS.map((a) => pack(mixRGB(hex, a)))));
+
+  // ---------- Grains ----------
+  // The picture is 180 x 120 cells, and up close each cell is a few real grains
+  // of sand: irregular, never in rows, each a little lighter or darker than its
+  // neighbours and lit from the top left. Which grain covers which pixel is
+  // worked out once per size; after that a frame is one table lookup per pixel.
+  const GRAIN_TONES = 16;
+  const GRAIN_LIGHT = [-0.17, -0.135, -0.105, -0.08, -0.058, -0.038, -0.02, -0.005, 0.012, 0.032, 0.056, 0.082, 0.112, 0.148, 0.19, 0.42]; // the last is a fleck that catches the light
+  const grainMaps = new Map();
+  function grainMap(S) { // S: pixels per cell, each way
+    if (grainMaps.has(S)) return grainMaps.get(S);
+    const W = COLS * S, H = ROWS * S, rnd = mulberry32(17 + S);
+    const step = S > 2 ? S / Math.round(S / 2.1) : 1.34; // grains a little over 2 pixels across
+    const gw = Math.ceil(W / step) + 2, gh = Math.ceil(H / step) + 2;
+    const px = new Float32Array(gw * gh), py = new Float32Array(gw * gh), tone = new Uint8Array(gw * gh), cell = new Uint16Array(gw * gh);
+    for (let j = 0, k = 0; j < gh; j++) for (let i = 0; i < gw; i++, k++) {
+      px[k] = (i - 0.5 + rnd() * 0.95) * step; py[k] = (j - 0.5 + rnd() * 0.95) * step;
+      // a grain may belong to the cell next door, so edges between colors are sandy
+      const cx = clamp(((px[k] / S) + (rnd() - 0.5) * 0.7) | 0, 0, COLS - 1), cy = clamp(((py[k] / S) + (rnd() - 0.5) * 0.7) | 0, 0, ROWS - 1);
+      cell[k] = cy * COLS + cx;
+      tone[k] = rnd() < 0.006 ? GRAIN_TONES - 1 : clamp(Math.round(7.2 + (rnd() + rnd() - 1) * 6.2), 1, GRAIN_TONES - 3);
+    }
+    const map = new Uint32Array(W * H);
+    for (let y = 0, o = 0; y < H; y++) for (let x = 0; x < W; x++, o++) {
+      const gi = (x + 0.5) / step + 0.5 | 0, gj = (y + 0.5) / step + 0.5 | 0;
+      let best = 0, near = 1e9;
+      for (let j = Math.max(0, gj - 1); j <= Math.min(gh - 1, gj + 1); j++) for (let i = Math.max(0, gi - 1); i <= Math.min(gw - 1, gi + 1); i++) {
+        const k = j * gw + i, dx = px[k] - x - 0.5, dy = py[k] - y - 0.5, d = dx * dx + dy * dy;
+        if (d < near) { near = d; best = k; }
+      }
+      // rounded: light on its top left, shade on its bottom right
+      const side = (px[best] - x - 0.5 + py[best] - y - 0.5) / step;
+      const t = tone[best] === GRAIN_TONES - 1 ? GRAIN_TONES - 1 : clamp(Math.round(tone[best] + side * 4.4), 0, GRAIN_TONES - 2);
+      map[o] = cell[best] * GRAIN_TONES + t;
+    }
+    const canvas = newCanvas(W, H), g = canvas.getContext('2d'), img = g.createImageData(W, H);
+    const made = { W, H, map, canvas, g, img, out: new Uint32Array(img.data.buffer) };
+    grainMaps.set(S, made);
+    return made;
   }
+  // Every color a pixel can take: what the cell shows, times the grain's own tone.
+  function grainColors(pal) {
+    const lut = new Uint32Array((4 * TONES + 1) * GRAIN_TONES);
+    const lights = [0, 0.2, -0.16, 0.09];
+    const toward = (c, p) => c + ((p < 0 ? 0 : 255) - c) * Math.abs(p);
+    pal.colors.flatMap(([, hex]) => SHADE_STEPS.map((a) => mixRGB(hex, a))).forEach((rgb, v) => lights.forEach((light, l) => {
+      for (let t = 0; t < GRAIN_TONES; t++) lut[(l * TONES + v + 1) * GRAIN_TONES + t] = pack(rgb.map((c) => Math.round(toward(toward(c, light), GRAIN_LIGHT[t]))));
+    }));
+    return lut;
+  }
+  function drawGrains(S, codes, lut) {
+    const m = grainMap(S), { map, out } = m;
+    for (let i = 0; i < out.length; i++) { const k = map[i]; out[i] = lut[codes[k >> 4] << 4 | k & 15]; }
+    m.g.putImageData(m.img, 0, 0);
+    return m.canvas;
+  }
+  const pack = ([r, g, b]) => ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
 
   // ---------- Starting a scene ----------
   const specOf = (mode, which, tier) =>
@@ -194,11 +242,7 @@
 
     const tones = pal.colors.flatMap(([, hex]) => SHADE_STEPS.map((a) => mixRGB(hex, a)));
     state.shades = tones.map(([r, g, b]) => `rgb(${r},${g},${b})`);
-    state.rgb32 = paletteRGB32(pal);
-    const toward = (rgb, to, p) => pack(rgb.map((ch) => Math.round(ch + (to - ch) * p)));
-    state.glint32 = Uint32Array.from(tones, (t) => toward(t, 255, 0.13));
-    state.lit32 = Uint32Array.from(tones, (t) => toward(t, 255, 0.24));
-    state.dim32 = Uint32Array.from(tones, (t) => toward(t, 0, 0.16));
+    state.lut = grainColors(pal);
     state.hex = pal.colors.map((c) => c[1]);
     state.labels = pal.colors.map((c) => c[0]);
     state.dark = pal.colors.map(([, h]) => mix(h, luminance(h) > 0.75 ? -0.45 : -0.22));
@@ -209,7 +253,8 @@
     state.stepAcc = 0;
     renderGrid();
     const gctx = ghost.getContext('2d');
-    gctx.putImageData(picImg, 0, 0);
+    gctx.clearRect(0, 0, ghost.width, ghost.height);
+    gctx.drawImage(drawGrains(2, picCode, state.lut), 0, 0);
 
     state.yardW = cols; state.yardH = rows;
     state.yard = new Array(cols * rows).fill(null);
@@ -987,21 +1032,21 @@
   }
   function paintRebuild() {
     const { t, arrive, done } = state.rebuild;
-    const tv = state.target, rgb = state.rgb32, gl = state.glint32;
-    picPx.fill(0);
+    const tv = state.target;
+    picCode.fill(0);
     if (calm() || done) { // the finished picture (drawPicture fades it in)
-      for (let i = 0; i < tv.length; i++) picPx[i] = rgb[tv[i] - 1];
+      for (let i = 0; i < tv.length; i++) picCode[i] = tv[i];
       picDirty = true;
       return;
     }
     for (let i = 0; i < tv.length; i++) {
       const a = arrive[i];
-      if (t >= a) { if (!picPx[i]) picPx[i] = rgb[tv[i] - 1]; continue; }
+      if (t >= a) { if (!picCode[i]) picCode[i] = tv[i]; continue; }
       const left = a - t;
       if (left > REBUILD_FALL) continue;
       // still falling: drawn a few rows above where it will land, catching the light
       const j = i - Math.round((left / REBUILD_FALL) ** 2 * REBUILD_DROP) * COLS;
-      if (j >= 0 && !picPx[j]) picPx[j] = gl[tv[i] - 1];
+      if (j >= 0 && !picCode[j]) picCode[j] = GLINT * TONES + tv[i];
     }
     picDirty = true;
   }
@@ -1138,23 +1183,8 @@
       glass: layer(L.picX, L.picY, L.picW, L.picH, (g) => { g.translate(L.picX, L.picY); Looks.drawGlass(g, L.picW, L.picH, T, state.sun); }),
       hoods: hoods.map(([x, side]) => layer(x - 10, L.trackY - hoodH / 2 - 10, L.tunW + 20, hoodH + 22, (g) => Looks.drawHood(g, x, L.trackY - hoodH / 2, L.tunW, hoodH, side, T))),
       gold: layer(fx - 12, Math.max(0, fy - 12), fw + 24, fh + 24, (g) => Looks.drawGold(g, fx, fy, fw, fh, FRAME_W, look.id === 'cabin')),
-      relief: reliefLayer(),
-      sand: newCanvas(L.picW * L.dpr * L.scale, L.picH * L.dpr * L.scale),
     };
     picDirty = true;
-  }
-  // Sand has tooth: every grain carries a small light and a small dark fleck,
-  // each in its own spot, so there is texture but never a visible grid.
-  function reliefLayer() {
-    const k = L.dpr * L.scale, c = newCanvas(L.picW * k, L.picH * k), g = c.getContext('2d'), s = c.width / COLS, r = mulberry32(3);
-    const cols = 60, rows = 60, block = newCanvas(cols * s, rows * s), b = block.getContext('2d'), d = Math.max(1, s * 0.55);
-    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
-      const px = (x + r() * 0.5) * s, py = (y + r() * 0.5) * s;
-      b.fillStyle = `rgba(60,34,10,${(r() * 0.16).toFixed(2)})`; b.fillRect(px + d * 0.5, py + d * 0.5, d, d);
-      b.fillStyle = `rgba(255,252,240,${(r() * 0.22).toFixed(2)})`; b.fillRect(px, py, d, d);
-    }
-    for (let y = 0; y * rows < ROWS; y++) for (let x = 0; x * cols < COLS; x++) g.drawImage(block, x * cols * s, y * rows * s);
-    return c;
   }
   // A small picture centred on 0,0 and `half` design units to each side.
   function sprite(key, half, paint) {
@@ -1165,6 +1195,27 @@
   function cartSprite(role, len, dir) {
     const { w, h } = Looks.cartBox(len, dir, L.g);
     return sprite(`cart${role}${len}${dir}${state.symbols}`, [w / 2 + 16, h / 2 + 16], (g) => Looks.drawCart(g, state.hex[role], len, dir, L.g, T, state.symbols));
+  }
+  // The sand in a cart's bin, grain by grain: a mound that spreads from the
+  // middle until it fills the corners, lit from the top left like the picture.
+  const HEAP_STEPS = 16;
+  function heapSprite(role, bw, bh, f) {
+    const step = Math.max(1, Math.round(f * HEAP_STEPS));
+    return sprite(`heap${role}|${bw.toFixed(1)}|${bh.toFixed(1)}|${step}`, [bw / 2, bh / 2], (g) => {
+      const hex = state.hex[role], full = step / HEAP_STEPS, k = 0.22 + Math.sqrt(full) * 0.98;
+      const rnd = mulberry32(role * 31 + 7), d = clamp(1.5 / (L.dpr * L.scale) + 0.5, 1.05, 1.7), tones = GRAIN_LIGHT.map((a) => mix(hex, a)).concat(mix(hex, -0.3), mix(hex, 0.26));
+      Looks.rr(g, -bw / 2, -bh / 2, bw, bh, 4.5); g.clip();
+      const rx = (bw / 2) * k, ry = (bh / 2) * Math.min(1.5, k * 1.12);
+      g.fillStyle = 'rgba(50,32,14,0.22)'; g.beginPath(); g.ellipse(0.8, 1.4, rx, ry, 0, 0, Math.PI * 2); g.fill();
+      for (let y = -bh / 2; y < bh / 2; y += d * 0.9) for (let x = -bw / 2; x < bw / 2; x += d * 0.9) {
+        const px = x + rnd() * d, py = y + rnd() * d, ex = px / rx, ey = py / ry, r = ex * ex + ey * ey + (rnd() - 0.5) * 0.34;
+        const n = rnd();
+        if (r > 1) continue;
+        const slope = -(ex * 0.75 + ey) * Math.min(1, r + 0.25); // up to the light, or away from it
+        g.fillStyle = tones[n < 0.02 ? GRAIN_TONES - 1 : clamp(Math.round(7 + slope * 5.5 + (rnd() - 0.5) * 6), 0, GRAIN_TONES - 2)];
+        g.fillRect(px - d / 2, py - d / 2, d, d);
+      }
+    });
   }
   function bloomSprite(b) {
     return sprite(`bloom${b.kind}${b.role}`, [38, 38], (g) => Looks.drawBloom(g, b.kind, 50, state.hex[b.role], T));
@@ -1211,8 +1262,10 @@
     // Falling grains, stretched a little as they speed up
     for (const p of state.particles) {
       ctx.fillStyle = p.color;
-      const s = p.size;
-      ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s * (1 + p.t * 1.4));
+      const s = p.size * 0.62, fall = s * (1 + p.t * 1.6), j = p.jx * 0.1; // each is a pinch of three
+      ctx.fillRect(p.x - s / 2, p.y - s / 2, s, fall);
+      ctx.fillRect(p.x + j + s * 0.5, p.y - s * (2.4 + p.t * 2), s * 0.8, fall);
+      ctx.fillRect(p.x - j - s * 0.7, p.y + s * 1.7, s * 0.7, fall);
     }
     drawWaves();
     drawFx();
@@ -1229,23 +1282,19 @@
     }
   }
 
+  let sand = null; // the picture's grains, ready to copy
   function drawPicture() {
     const { picX: x, picY: y, picW: w, picH: h } = L;
     if (picDirty) {
-      picCtx.putImageData(picImg, 0, 0);
-      const sg = layers.sand.getContext('2d'), sw = layers.sand.width, sh = layers.sand.height;
-      sg.globalCompositeOperation = 'source-over';
-      sg.clearRect(0, 0, sw, sh);
-      sg.imageSmoothingEnabled = false;
-      sg.drawImage(pic, 0, 0, sw, sh);
-      sg.globalCompositeOperation = 'source-atop';
-      sg.drawImage(layers.relief, 0, 0);
+      // as many pixels per cell as the screen can show, up to 4
+      const S = clamp(Math.ceil(w * L.dpr * L.scale / COLS - 0.25), 2, 4);
+      sand = drawGrains(S, picCode, state.lut);
       const dg = shade.getContext('2d');
       dg.globalCompositeOperation = 'copy';
-      dg.drawImage(pic, 0, 0);
+      dg.drawImage(sand, 0, 0, shade.width, shade.height);
       dg.globalCompositeOperation = 'source-in';
       dg.fillStyle = `rgb(${T.vignette})`;
-      dg.fillRect(0, 0, COLS, ROWS);
+      dg.fillRect(0, 0, shade.width, shade.height);
       picDirty = false;
     }
     ctx.save();
@@ -1256,16 +1305,15 @@
     ctx.fillStyle = back;
     ctx.fillRect(x, y, w, h);
     // A faint memory of the original picture shows where sand has gone.
-    ctx.imageSmoothingEnabled = false;
-    ctx.globalAlpha = T.dark || look.id === 'neon' ? 0.15 : 0.12;
+    ctx.globalAlpha = T.dark || look.id === 'neon' ? 0.15 : 0.13;
     ctx.drawImage(ghost, x, y, w, h);
-    ctx.imageSmoothingEnabled = true;
     const fade = state.rebuild && calm() ? ease(clamp(state.rebuild.t / REBUILD_SECONDS, 0, 1)) : 1;
     // the sand stands a little proud of the back panel, so it casts a shadow
-    ctx.globalAlpha = 0.3 * fade;
-    ctx.drawImage(shade, x + 1.6, y + 2.4, w, h);
+    ctx.globalAlpha = 0.2 * fade;
+    ctx.drawImage(shade, x + 1.2, y + 1.6, w, h);
+    ctx.drawImage(shade, x + 2.8, y + 4.2, w, h);
     ctx.globalAlpha = fade;
-    ctx.drawImage(layers.sand, x, y, w, h);
+    ctx.drawImage(sand, x, y, w, h);
     ctx.globalAlpha = 1;
     ctx.drawImage(layers.glass.c, x, y, w, h);
     ctx.restore();
@@ -1422,18 +1470,10 @@
     if (lifted) scale *= 1.03;
     if (scale !== 1) ctx.scale(scale, scale);
     put(s);
-    const inset = Looks.binInset(g), bx = -w / 2 + inset, by = -h / 2 + inset, bw = w - inset * 2, bh = h - inset * 2;
+    const inset = Looks.binInset(g), bw = w - inset * 2, bh = h - inset * 2;
     const f = Math.min(1, c.filled / c.cap);
     if (f > 0) {
-      ctx.save();
-      roundRect(bx, by, bw, bh, 4.5); ctx.clip();
-      const k = Math.sqrt(f) * 0.74, rx = Math.max(1.5, bw * k), ry = Math.max(1.5, bh * k);
-      const heap = ctx.createRadialGradient(-rx * 0.2, -ry * 0.35, 0, 0, 0, Math.max(rx, ry));
-      heap.addColorStop(0, mix(hex, 0.3)); heap.addColorStop(0.6, hex); heap.addColorStop(1, mix(hex, -0.2));
-      ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fillStyle = heap; ctx.fill();
-      ctx.fillStyle = speckle; ctx.fill();
-      ctx.restore();
+      put(heapSprite(c.role, bw, bh, f));
     }
     if (state.symbols) {
       const [dx, dy] = DIRS[dir], symR = Math.min((horiz ? bh : bw) * 0.36, 6.5), back = (horiz ? w : h) * 0.5 - inset - 4 - symR * 1.1;
@@ -2338,14 +2378,7 @@
   function sceneThumb(index) {
     if (thumbCache.has(index)) return thumbCache.get(index);
     const { pal, values } = buildPicture(journeySpec(index));
-    const rgb = paletteRGB32(pal);
-    const c = newCanvas(COLS, ROWS);
-    const cx = c.getContext('2d');
-    const img = cx.createImageData(COLS, ROWS);
-    const px = new Uint32Array(img.data.buffer);
-    for (let i = 0; i < values.length; i++) px[i] = rgb[values[i] - 1];
-    cx.putImageData(img, 0, 0);
-    const url = c.toDataURL();
+    const url = drawGrains(2, values, grainColors(pal)).toDataURL();
     thumbCache.set(index, url);
     return url;
   }

@@ -165,18 +165,21 @@
   // clipped). `c` is the cart grid: {x, y, g, cols, rows}.
   const GROUND = {
     classic(g, x, y, w, h, T, rnd, c) {
-      // a paper plan of the yard: fine fibres, a faint ruled grid, crossing dots
+      // a paper plan of the yard: fine fibres, and a pressed place for each cart
       g.lineWidth = 0.6;
       for (let i = 0; i < 260; i++) {
         g.strokeStyle = rnd() < 0.5 ? shadowOf(T, 0.06) : `rgba(255,255,255,${T.dark ? 0.04 : 0.4})`;
         const px = x + rnd() * w, py = y + rnd() * h, a = rnd() * TAU, l = 2 + rnd() * 5;
         line(g, [[px, py], [px + Math.cos(a) * l, py + Math.sin(a) * l]]);
       }
-      g.strokeStyle = shadowOf(T, 0.07); g.lineWidth = 0.8;
-      for (let px = c.x % c.g; px < x + w; px += c.g) if (px > x) line(g, [[px, y], [px, y + h]]);
-      for (let py = c.y % c.g; py < y + h; py += c.g) if (py > y) line(g, [[x, py], [x + w, py]]);
-      g.fillStyle = shadowOf(T, 0.2);
-      for (let i = 1; i < c.cols; i++) for (let k = 1; k < c.rows; k++) dot(g, c.x + i * c.g, c.y + k * c.g, 1.3);
+      // a shallow pressed place for every cell, so the yard reads as a tray
+      for (let i = 0; i < c.cols; i++) for (let k = 0; k < c.rows; k++) {
+        const px = c.x + i * c.g + 2, py = c.y + k * c.g + 2, s = c.g - 4;
+        rr(g, px, py, s, s, 6); g.fillStyle = vgrad(g, py, py + s, [shadowOf(T, 0.085), shadowOf(T, 0.03)]); g.fill();
+        g.save(); rr(g, px, py, s, s, 6); g.clip();
+        rr(g, px - 1, py + 0.8, s + 2, s + 3, 6.5); g.strokeStyle = shadowOf(T, 0.13); g.lineWidth = 1.6; g.stroke(); g.restore();
+        g.strokeStyle = `rgba(255,255,255,${T.dark ? 0.05 : 0.6})`; g.lineWidth = 0.9; line(g, [[px + 5, py + s + 0.6], [px + s - 5, py + s + 0.6]]);
+      }
     },
     garden(g, x, y, w, h, T, rnd, c) {
       // mown stripes, tufts, clover and a few daisies
@@ -499,7 +502,7 @@
       gr.addColorStop(0, `rgba(${T.vignette},${a})`); gr.addColorStop(1, `rgba(${T.vignette},0)`);
       g.fillStyle = gr; g.fillRect(0, 0, w, h);
     }
-    const shine = T.dark ? 0.05 : 0.11;
+    const shine = T.dark ? 0.035 : 0.07;
     for (const [a, b, k] of [[0.1, 0.24, 1], [0.275, 0.31, 0.75]]) {
       gr = g.createLinearGradient(0, 0, 0, h);
       gr.addColorStop(0, `rgba(255,255,255,${shine * k * 1.7})`); gr.addColorStop(0.75, `rgba(255,255,255,${shine * k * 0.2})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
@@ -638,8 +641,8 @@
     }
     // hull
     g.save();
-    g.shadowColor = neon ? shift(hex, 0.3) : shadowOf(T, 0.34); g.shadowBlur = neon ? 11 : 7; g.shadowOffsetY = neon ? 0 : 3;
-    rr(g, x, y, w, h, rad); g.fillStyle = hex; g.fill(); g.restore();
+    g.shadowColor = neon ? shift(hex, 0.3) : shadowOf(T, 0.34); g.shadowBlur = neon ? 11 : 9; g.shadowOffsetY = neon ? 0 : 4;
+    rr(g, x, y, w, h + (neon ? 0 : 2.4), rad); g.fillStyle = neon ? hex : mix(hex, -0.42); g.fill(); g.restore(); // its side, seen below the top
     g.save(); rr(g, x, y, w, h, rad); g.clip();
     const hull = g.createLinearGradient(x, y, x + w * 0.4, y + h);
     const gloss = id === 'zen' ? 0.14 : 0.3;
