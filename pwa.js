@@ -18,6 +18,15 @@
     });
   }
 
+  // Count visits with Vercel Web Analytics (no cookies, nothing personal stored).
+  // This file is left out of the Cozy Hill app, so the app has no tracking.
+  if (location.protocol === 'https:') {
+    const analytics = document.createElement('script');
+    analytics.defer = true;
+    analytics.src = '/_vercel/insights/script.js';
+    document.head.append(analytics);
+  }
+
   const installBtn = document.getElementById('installBtn');
   const sheet = document.getElementById('installSheet');
   const installed = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
