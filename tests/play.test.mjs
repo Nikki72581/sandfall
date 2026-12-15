@@ -87,3 +87,56 @@ test('a place lost to an earlier replay is found again', () => {
   const { api } = game({ 'sandfall.scene': 1, 'sandfall.unlocked': 9, 'sandfall.completed': [0, 1, 2, 3, 4, 5, 6, 7, 8] });
   assert.equal(api.state.scene, 9);
 });
+
+// The track filled with the carts whose colors the bottom edge has least of.
+// With `trickle`, they are ones that do still collect a few grains.
+function crowd(api, trickle = false) {
+  const role = (v) => Math.floor((v - 1) / 8), { state } = api;
+  for (let tries = 0; tries < 400 && state.carts.filter((c) => c.state === 'track').length < 5; tries++) {
+    const bottom = new Array(6).fill(0);
+    for (let x = 0; x < 180; x++) { const v = state.grid[119 * 180 + x]; if (v) bottom[role(v)]++; }
+    const free = state.carts.filter((c) => {
+      if (c.state !== 'yard') return false;
+      const [dx, dy] = [[0, -1], [1, 0], [0, 1], [-1, 0]][c.dir];
+      for (let x = c.hx + dx, y = c.hy + dy; x >= 0 && y >= 0 && x < state.yardW && y < state.yardH; x += dx, y += dy) if (state.yard[y * state.yardW + x]) return false;
+      return true;
+    }).sort((a, b) => (trickle ? (bottom[a.role] || 999) - (bottom[b.role] || 999) : bottom[a.role] - bottom[b.role]));
+    if (free[0] && api.trackCount() < 5) api.tapYard(free[0]);
+    for (let i = 0; i < 15; i++) api.step(1 / 30);
+  }
+}
+for (const trickle of [false, true]) {
+  test(`a full track ${trickle ? 'at a trickle' : 'with no match'} gets a nudge, and it does not spoil a clean run`, () => {
+    let trickled = 0;
+    for (const scene of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const { api } = game();
+      api.startScene(scene);
+      crowd(api, trickle);
+      const { state } = api, pace = [state.collected];
+      for (let t = 0; t < 120 && !api.hint.cart; t += 1 / 30) { api.step(1 / 30); pace.push(state.collected); }
+      if (!api.hint.cart) { assert.ok(trickle, 'a jam is always explained'); continue; }
+      assert.equal(api.hint.kind, 'track', 'it points at a cart to park');
+      assert.ok(state.clean, 'the run is still clean');
+      const lately = pace.at(-1) - pace.at(-Math.min(pace.length, 300));
+      assert.ok(lately < 216, 'only when it really is slow');
+      if (lately > 0) trickled++;
+    }
+    if (trickle) assert.ok(trickled >= 1, 'including while a few grains still fall');
+  });
+}
+test('following the hints never needs a nudge to rescue it', () => {
+  const { api } = game();
+  let nudges = 0;
+  api.startScene(1);
+  let next = 0;
+  for (let t = 0; t < 600 && !api.state.complete; t += 1 / 30) {
+    api.step(1 / 30);
+    if (api.hint.cart) { nudges++; api.hint.cart = null; }
+    if (t < next) continue;
+    next = t + 0.4;
+    const { cart, kind } = api.findHint();
+    if (cart) ({ yard: api.tapYard, track: api.tapTrack, siding: api.tapSiding })[kind](cart);
+  }
+  assert.ok(api.state.complete);
+  assert.equal(nudges, 0);
+});

@@ -11,11 +11,11 @@
  * a new page can never run with an old cached script. A new file must also be
  * added to CORE, or the game won't start offline.
  */
-const VERSION = 'v16';
+const VERSION = 'v17';
 const CACHE = `sandfall-${VERSION}`;
 const CORE = [
-  '/', '/index.html', '/move-home.js?v=16', '/style.css?v=16',
-  '/shared.js?v=16', '/scenes.js?v=16', '/looks.js?v=16', '/runs.js?v=16', '/game.js?v=16', '/more-games.js?v=16', '/more-games.css?v=16', '/pwa.js?v=16',
+  '/', '/index.html', '/move-home.js?v=17', '/style.css?v=17',
+  '/shared.js?v=17', '/scenes.js?v=17', '/looks.js?v=17', '/runs.js?v=17', '/game.js?v=17', '/more-games.js?v=17', '/more-games.css?v=17', '/pwa.js?v=17',
   '/manifest.webmanifest', '/favicon.svg',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/icon.svg',
   '/icons/games/untangle.svg', '/icons/games/pour.svg', '/icons/games/kindred.svg', '/icons/games/spheresweeper.svg',
