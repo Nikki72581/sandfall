@@ -988,6 +988,7 @@
       store.set('sandfall.unlocked', Math.max(store.get('sandfall.unlocked', 0), state.scene + 1));
       store.set('sandfall.scene', journeyPlace()); // reopening goes on to the next new scene
       if (state.clean) store.set('sandfall.gold', [...new Set([...goldScenes(), state.scene])]);
+      if (window.Cozy) window.Cozy.levelDone(state.scene + 1, { mode: 'journey' });
     }
     state.party = Runs.tierOf(!!state.result && state.clean, streak);
     endTutorial(false);
@@ -1735,6 +1736,7 @@
       loadMode('daily');
       if (!stale) openMenu('title');
     }
+    if (menuEl.hidden) cozyGate();
   });
 
   // ---------- Sound ----------
@@ -2298,7 +2300,14 @@
     refreshMain();
     showPane('menuMain');
   }
+  // Inside the Cozy Hill app (window.Cozy), a scene past the free ones opens the
+  // app's paywall as play is about to start: when the menu closes or the next
+  // scene loads. On the web there is no window.Cozy, and every scene plays.
+  // Journey scenes count from 0 here; the app counts levels from 1.
+  const cozyGate = () => !window.Cozy || window.Cozy.gate(state.mode === 'journey' ? state.which + 1 : state.which, state.mode, state.tier);
+
   function closeMenu() {
+    if (!cozyGate()) return;
     for (const el of document.querySelectorAll('#card > :not(#menu)')) el.inert = false;
     const hadFocus = menuEl.contains(document.activeElement);
     menuEl.hidden = true;
