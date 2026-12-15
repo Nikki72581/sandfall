@@ -16,7 +16,7 @@ const CORE = [
   '/', '/index.html', '/style.css?v=10', '/game.js?v=10', '/pwa.js?v=10',
   '/manifest.webmanifest', '/favicon.svg',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/icon.svg',
-  '/icons/games/pour.svg', '/icons/games/untangle.svg',
+  '/icons/games/untangle.svg', '/icons/games/pour.svg', '/icons/games/kindred.svg', '/icons/games/spheresweeper.svg',
 ];
 
 self.addEventListener('install', (event) => {
