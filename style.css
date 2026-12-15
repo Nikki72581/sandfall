@@ -757,3 +757,19 @@ h1 { font-size: clamp(19px, 6.3vw, 30px); letter-spacing: 0.2em; margin-right: -
 .tile.shake { animation: shake 0.35s; }
 .menu-pane.wide { overflow: visible; }
 #menuMain { padding-top: 4px; }
+
+/* ---------- "Sandfall has a new home" note (move-home.js) ---------- */
+.moved-note {
+  position: fixed; z-index: 50; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom));
+  transform: translateX(-50%); width: min(400px, calc(100vw - 28px));
+  display: flex; align-items: center; gap: 16px; padding: 14px 16px 14px 20px;
+  background: var(--frame); color: var(--muted); border: 1px solid var(--line); border-radius: 18px;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.28); animation: softfade 0.4s ease;
+}
+.moved-note p { flex: 1; font-size: 15px; line-height: 1.35; }
+.moved-note b { display: block; color: var(--ink); font-size: 18px; }
+.moved-note button {
+  font: inherit; font-weight: 700; letter-spacing: 0.14em; font-size: 12px; white-space: nowrap;
+  min-height: 44px; padding: 0 16px; border: none; border-radius: 999px; cursor: pointer;
+  background: var(--ink); color: var(--paper);
+}

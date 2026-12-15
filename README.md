@@ -40,6 +40,8 @@ To retune a theme, start with `TOKENS` in `looks.js`. The page's scenery is at t
 
 **Saving:** progress saves automatically every few seconds and whenever you switch away or close the game, so reopening picks up exactly where you left off. Each scene keeps its own save, so you can switch scenes from the menu without losing your place. Restart scene or finishing a scene clears that scene's save.
 
+**The new address:** players on the old address (sandfall-ivory.vercel.app) are taken to sandfall.cozyhillgames.com with their progress. `move-home.js` does this before the game starts, and never replaces further progress with less. The old saves stay where they are as a backup, and copies installed on a home screen are left alone.
+
 **Difficulty:** scenes ease in. Scenes 1–2 use four colors (the least-used colors are folded into their closest neighbour), scenes 3–5 use five, and from scene 6 all six. Carts start bigger, so there are fewer of them (about 14–16 at first), in a roomier yard where fewer carts block each other. By scene 10 everything is at full strength (about 22–25 carts in a tight yard). The curve is `difficultyAt()` in `scenes.js`.
 
 **Scene complete:** when the last cart fills, sand rains back into the empty frame and settles into the finished picture, bottom rows first, while the empty yard comes into bloom in the theme's own shapes (flowers, sweets, snowflakes, lotuses...). Then a wash of light and a shower of pieces, and the result card, low on the screen so the picture stays in view. Clean runs get the gold frame and more of everything; three in a row and beyond get a second wave. Tap to skip ahead.
@@ -66,6 +68,7 @@ Plain HTML, CSS and JavaScript. It needs no build step and no dependencies.
 | `more-games.js`, `more-games.css` | The small picture of a sibling game beside the progress bar, and the line that slides out now and then: its wording and how often. The same in all five games |
 | `scenes.js` | Landscapes, palettes, the difficulty curve, which carts exist and how the yard is packed; which seed each Journey, Daily and Practice scene uses |
 | `looks.js` | The themes: colors, frames, tracks, yards, carts, particles, and the miniatures in Settings |
+| `move-home.js` | The move from the old address: addresses, and how two saves are merged |
 | `runs.js` | Clean runs, streaks, and which save belongs to which mode |
 | `game.js` | The sand, the carts, input, drawing, sound, saving and the menu |
 | `shared.js` | Daily streaks and haptics, the same in all our games (made from Untangle's code; don't edit it here) |

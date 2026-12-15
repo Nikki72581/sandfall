@@ -20,7 +20,8 @@
 
   // Count visits with Vercel Web Analytics (no cookies, nothing personal stored).
   // This file is left out of the Cozy Hill app, so the app has no tracking.
-  if (location.protocol === 'https:') {
+  // It also waits while an old-address visit is being moved (move-home.js).
+  if (location.protocol === 'https:' && !window.SANDFALL_MOVING) {
     const analytics = document.createElement('script');
     analytics.defer = true;
     analytics.src = '/_vercel/insights/script.js';
