@@ -71,3 +71,19 @@ test('a daily left open over midnight UTC can be finished for its own day', () =
   const c = game(saved, Date.parse('2026-12-16T00:20:00Z'));
   assert.equal(c.api.state.which, '2026-12-16');
 });
+
+test('replaying a finished scene keeps your place in the Journey', () => {
+  const { api, read } = game({ 'sandfall.scene': 9, 'sandfall.unlocked': 9, 'sandfall.completed': [0, 1, 2, 3, 4, 5, 6, 7, 8] });
+  assert.ok(!api.state.replay);
+  api.startScene(0);
+  assert.ok(api.state.replay);
+  assert.equal(read('sandfall.scene'), 9);
+  autoPlay(api);
+  assert.equal(read('sandfall.scene'), 9);
+  api.loadMode('journey');
+  assert.equal(api.state.scene, 9);
+});
+test('a place lost to an earlier replay is found again', () => {
+  const { api } = game({ 'sandfall.scene': 1, 'sandfall.unlocked': 9, 'sandfall.completed': [0, 1, 2, 3, 4, 5, 6, 7, 8] });
+  assert.equal(api.state.scene, 9);
+});

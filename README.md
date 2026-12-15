@@ -5,6 +5,9 @@ A calm sand-sorting puzzle. Each scene is a landscape made of 21,600 grains of s
 ## Scenes
 There are six landscapes, each with its own palette: **River Valley** (a winding river, pines and hills), **Desert Dusk** (mesas, dunes, saguaros and an oasis), **Coastal Morning** (a cliff with a lighthouse, a sailboat and a beach), **Autumn Orchard** (rows of fruit trees, a farmhouse and a pond), **Northern Night** (an aurora, moonlit peaks mirrored in a lake and a cabin) and **Lavender Fields** (lavender rows running to the horizon, a lone tree and poppies). From scene 7 they come round again ("Desert Dusk II" and so on) with new layouts and the palettes swapped between them, so the first 36 scenes all look different. The landscapes are drawn by the composer functions in `scenes.js` (`desertDusk`, `coastalMorning`, ...).
 
+## Held sideways
+On a short, wide screen the board splits in two: the picture, track and sidings on the left, the yard on the right. See `layoutWide` in `game.js`.
+
 ## Modes
 Pick one in the menu. Each keeps its own place and its own save, and the game opens in the one you used last.
 
@@ -22,7 +25,7 @@ Settings → Theme changes the picture frame and its glass, the track and tunnel
 To retune a theme, start with `TOKENS` in `looks.js`. The page's scenery is at the end of the shared part of `style.css`.
 
 ## How to play
-- **The yard:** carts are packed in a yard. Each has an arrow. Tap a cart and it rolls that way if its path is clear. If another cart is in the way, it bumps and slides back.
+- **The yard:** carts are packed in a yard. Each has an arrow. Tap a cart and it rolls that way if its path is clear. If another cart is in the way, it bumps and slides back. A cart answers when your finger lifts, so slide off it to change your mind. A finger that lands on a blocked cart right beside a free one takes the free one.
 - **The track:** freed carts join a looping track under the picture, up to 5 at a time.
 - **Collecting sand:** each cart opens a small gate under itself as it passes. Grains of its color pour through in a stream, and the sand above collapses into a funnel. Full carts leave the track.
 - **Sidings:** tap a cart on the track to park it on a siding, and tap it again to send it back out. When every siding is full, tapping a track cart sends it back to its old spot in the yard, so you can never get stuck. If nothing on the track can collect, or carts only shuffle back and forth, an extra siding opens by itself (up to six).
@@ -33,7 +36,7 @@ To retune a theme, start with `TOKENS` in `looks.js`. The page's scenery is at t
 
 **Menu:** the game opens on a title screen (mode, Play / Continue, Scene Gallery, My Progress, How to Play, Settings, New game). The pause button (top left) or Esc pauses the game and opens the same menu, with Resume and Restart scene. Switching away from the app also pauses it. New game clears only the mode you're in.
 
-**Scene gallery:** your Journey collection: every finished picture (replay any of them), the scene you're on with its progress, and the next locked one. Clean runs hang in a gold frame. Thumbnails are drawn from each scene's seed, so they take no storage.
+**Scene gallery:** your Journey collection: every finished picture (replay any of them without losing your place: Continue still leads to the furthest scene), the scene you're on with its progress, and the next locked one. Clean runs hang in a gold frame. Thumbnails are drawn from each scene's seed, so they take no storage.
 
 **Saving:** progress saves automatically every few seconds and whenever you switch away or close the game, so reopening picks up exactly where you left off. Each scene keeps its own save, so you can switch scenes from the menu without losing your place. Restart scene or finishing a scene clears that scene's save.
 

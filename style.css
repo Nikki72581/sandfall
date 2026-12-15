@@ -672,7 +672,7 @@ h1 { font-size: clamp(19px, 6.3vw, 30px); letter-spacing: 0.2em; margin-right: -
 
 /* Guide: a card on the picture's sky, so every cart stays in view. */
 .coach {
-  position: absolute; z-index: 3; top: 10px; left: 12px; right: 12px; margin: 0;
+  position: absolute; z-index: 3; top: 10px; left: 12px; right: var(--coach-right, 12px); margin: 0;
   justify-content: space-between; box-shadow: 0 8px 22px rgba(50, 35, 20, 0.28);
   pointer-events: none; /* taps go through to the board... */
   animation: rise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
