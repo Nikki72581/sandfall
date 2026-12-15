@@ -6,14 +6,16 @@
  * away and quietly refreshed in the background, so it's fast and current.
  * Bump VERSION to force every file to be fetched fresh.
  *
- * RELEASES: index.html loads game.js, style.css and pwa.js with a ?v= number.
+ * RELEASES: index.html loads style.css and every script with a ?v= number.
  * Raise that number (here and in index.html) whenever those files change, so
- * a new page can never run with an old cached script.
+ * a new page can never run with an old cached script. A new file must also be
+ * added to CORE, or the game won't start offline.
  */
-const VERSION = 'v9';
+const VERSION = 'v11';
 const CACHE = `sandfall-${VERSION}`;
 const CORE = [
-  '/', '/index.html', '/style.css?v=10', '/game.js?v=10', '/pwa.js?v=10',
+  '/', '/index.html', '/style.css?v=11',
+  '/shared.js?v=11', '/scenes.js?v=11', '/looks.js?v=11', '/runs.js?v=11', '/game.js?v=11', '/pwa.js?v=11',
   '/manifest.webmanifest', '/favicon.svg',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/icon.svg',
   '/icons/games/untangle.svg', '/icons/games/pour.svg', '/icons/games/kindred.svg', '/icons/games/spheresweeper.svg',

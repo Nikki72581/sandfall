@@ -1,4 +1,4 @@
-/* Sandfall — a calm sand-sorting puzzle.
+/* Sandfall: a calm sand-sorting puzzle.
  *
  * How it plays:
  *  - Carts sit packed in a yard. Each has an arrow; tap it and it rolls that
@@ -8,13 +8,18 @@
  *  - Full carts leave the track. Tap a cart on the track to park it on a
  *    siding; tap a parked cart to send it back out.
  *
- * Plain JS, no dependencies. Every scene is generated from a seed.
+ * Plain JS, no dependencies. The other files: scenes.js (landscapes, palettes,
+ * difficulty, packing the yard), looks.js (themes), runs.js (clean runs and
+ * saves per mode) and shared.js (daily streaks and haptics, shared with the
+ * other games).
  */
 (() => {
   'use strict';
+  const { COLS, ROWS, SHADE_STEPS, SHADES, DIRS, TIERS, TIER_IDS, mulberry32, mixRGB, mix, luminance, lerp, clamp,
+    difficulty, sceneTitle, journeySpec, dailySpec, practiceSpec, buildPicture, buildLevel } = globalThis.SandScenes;
+  const Looks = globalThis.SandLooks, Runs = globalThis.SandRuns, Kit = globalThis.CalmKit;
 
   // ---------- Tuning ----------
-  const COLS = 180, ROWS = 120;        // picture size in grains
   const TRACK_CAP = 5;                 // carts on the track at once
   const LAP_SECONDS = 6.5;             // time to cross the visible track
   const PULL_RATE = 380;               // grains/sec through a cart's gate
@@ -22,37 +27,7 @@
   const SLIDE_CHANCE = 0.72;           // how readily grains slide off a slope
   const GATE = 3;                      // gate half-width under a cart, in grains
   const GRAVITY = 1500;                // px/s² for the falling stream
-  const CART_TARGETS = [990, 1620];    // small and large cart capacity
-  const YARD_COLS = 6, YARD_ROWS = 7;
   const START_SIDINGS = 3, MAX_SIDINGS = 6;
-
-  const SKY = 0, MOUNTAIN = 1, TREE = 2, WATER = 3, HILL = 4, EMBER = 5;
-  // Each grain value is role * SHADES + shade; shades are subtle tone steps.
-  const SHADE_STEPS = [-0.11, -0.075, -0.045, -0.018, 0.008, 0.035, 0.065, 0.1];
-  const SHADES = SHADE_STEPS.length;
-  const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // up, right, down, left
-
-  // Role order in each palette: sky, mountain, tree, water, hill, ember.
-  const PALETTES = [
-    { name: 'River Valley', colors: [
-      ['Sand', '#f0e2cb'], ['Teal', '#7eaea3'], ['Pine', '#2f5d52'],
-      ['Sage', '#b8d6d0'], ['Gold', '#eba65d'], ['Rust', '#d16942']] },
-    { name: 'Desert Dusk', colors: [
-      ['Blush', '#f3d6c9'], ['Lilac', '#a497c0'], ['Plum', '#4d3d60'],
-      ['Mist', '#e8e2f0'], ['Dune', '#e7b47a'], ['Clay', '#bf634c']] },
-    { name: 'Coastal Morning', colors: [
-      ['Foam', '#e8efe9'], ['Slate', '#87a0b3'], ['Moss', '#4d6a49'],
-      ['Sea', '#a6d0d2'], ['Straw', '#e5cc8c'], ['Coral', '#df8768']] },
-    { name: 'Autumn Orchard', colors: [
-      ['Cream', '#f6e7d0'], ['Heather', '#b88a7c'], ['Bark', '#5b3a33'],
-      ['Frost', '#b9d4d2'], ['Amber', '#e2a33f'], ['Maple', '#b4452e']] },
-    { name: 'Northern Night', colors: [
-      ['Night', '#2e3a58'], ['Dusk', '#7486ad'], ['Spruce', '#23534d'],
-      ['Ice', '#cde4ea'], ['Moon', '#efdca4'], ['Berry', '#a6436c']] },
-    { name: 'Lavender Fields', colors: [
-      ['Haze', '#f2ecf4'], ['Iris', '#6f79a8'], ['Olive', '#4a542f'],
-      ['Brook', '#aacdda'], ['Lavender', '#c3a7e0'], ['Poppy', '#e2735f']] },
-  ];
 
   // ---------- DOM ----------
   const $ = (id) => document.getElementById(id);
@@ -67,68 +42,23 @@
   const FONT = "'Cormorant Garamond', Georgia, serif";
 
   // ---------- Helpers ----------
-  function mulberry32(a) {
-    return function () {
-      a |= 0; a = (a + 0x6d2b79f5) | 0;
-      let t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-  function smoothNoise(rng, segs) {
-    const p = Array.from({ length: segs + 1 }, rng);
-    return (x) => {
-      const f = Math.max(0, Math.min(0.99999, x)) * segs;
-      const i = Math.floor(f), t = f - i, s = t * t * (3 - 2 * t);
-      return p[i] + (p[i + 1] - p[i]) * s;
-    };
-  }
-  function ridge(rng, a, b) {
-    const n1 = smoothNoise(rng, a), n2 = smoothNoise(rng, b);
-    return (x) => 0.7 * n1(x) + 0.3 * n2(x) - 0.5;
-  }
-  function mixRGB(hex, amt) { // amt > 0 lightens toward white, < 0 darkens
-    const n = parseInt(hex.slice(1), 16);
-    const r = n >> 16, g = (n >> 8) & 255, b = n & 255;
-    const t = amt < 0 ? 0 : 255, p = Math.abs(amt);
-    return [Math.round(r + (t - r) * p), Math.round(g + (t - g) * p), Math.round(b + (t - b) * p)];
-  }
-  function mix(hex, amt) { const [r, g, b] = mixRGB(hex, amt); return `rgb(${r},${g},${b})`; }
-  function luminance(hex) {
-    const n = parseInt(hex.slice(1), 16);
-    return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
-  }
-  function weighted(rng, weights) {
-    const sum = weights.reduce((a, b) => a + b, 0);
-    let x = rng() * sum;
-    for (let i = 0; i < weights.length; i++) { x -= weights[i]; if (x <= 0) return i; }
-    return weights.length - 1;
-  }
   const ease = (t) => -(Math.cos(Math.PI * t) - 1) / 2;
   const easeOutBack = (t) => 1 + 2.4 * (t - 1) ** 3 + 1.4 * (t - 1) ** 2;
-  const lerp = (a, b, t) => a + (b - a) * t;
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const roleOf = (v) => (v / SHADES) | 0;
-  function roundRect(x, y, w, h, r) {
-    r = Math.min(r, w / 2, h / 2);
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
-  }
+  const roundRect = (x, y, w, h, r) => Looks.rr(ctx, x, y, w, h, r);
   const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
     remove(k) { try { localStorage.removeItem(k); } catch { /* private mode */ } },
   };
+  function newCanvas(w, h) {
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h));
+    return c;
+  }
 
   // A small tile of light and dark specks, laid over sand in the carts.
   const speckle = (() => {
-    const c = document.createElement('canvas');
-    c.width = c.height = 40;
+    const c = newCanvas(40, 40);
     const g = c.getContext('2d');
     const r = mulberry32(7);
     for (let i = 0; i < 220; i++) {
@@ -138,594 +68,15 @@
     return ctx.createPattern(c, 'repeat');
   })();
 
-  // ---------- Picture generation ----------
-  // Returns each cell's role (which color) and tone (0..1, light within that
-  // color), so the sand shows gradients, ripples and furrows, not just noise.
-  // Each scene uses one of six landscapes ("compositions"), and from scene 7
-  // on they come round again with new layouts and a different palette.
-  const COMPOSITION_NAMES = ['River Valley', 'Desert Dusk', 'Coastal Morning', 'Autumn Orchard', 'Northern Night', 'Lavender Fields'];
-  const ROMAN = ['', ' II', ' III', ' IV', ' V', ' VI', ' VII', ' VIII', ' IX', ' X'];
-  const compositionOf = (i) => i % COMPOSITION_NAMES.length;
-  const paletteOf = (i) => PALETTES[(i + Math.floor(i / PALETTES.length)) % PALETTES.length];
-  function sceneTitle(i) {
-    const cycle = Math.floor(i / COMPOSITION_NAMES.length);
-    return COMPOSITION_NAMES[compositionOf(i)] + (cycle < ROMAN.length ? ROMAN[cycle] : ` ${cycle + 1}`);
-  }
-
-  function generatePicture(seed, comp = 0) {
-    const rng = mulberry32(seed);
-    if (comp > 0) return paintComposition(COMPOSERS[comp](rng), rng);
-    const flip = rng() < 0.5;
-    const mtn = ridge(rng, 3, 9), hill = ridge(rng, 2, 7), ember = ridge(rng, 2, 6);
-    const forest = ridge(rng, 3, 11), front = ridge(rng, 2, 5), front2 = ridge(rng, 3, 6);
-    const sun = { x: 0.7 + rng() * 0.16, y: 0.13 + rng() * 0.06, r: 0.065 + rng() * 0.02 };
-    const river = { start: 0.46 + rng() * 0.06, phase: rng() * Math.PI * 2, amp: 0.1 + rng() * 0.06, freq: 4 + rng() * 2 };
-    const trees = [];
-    const nTrees = 10 + Math.floor(rng() * 6);
-    for (let i = 0; i < nTrees; i++) {
-      const left = rng() < 0.6;
-      trees.push({
-        x: left ? 0.02 + rng() * 0.32 : 0.68 + rng() * 0.3,
-        base: left ? 0.55 + rng() * 0.2 : 0.62 + rng() * 0.16,
-        h: 0.12 + rng() * 0.18,
-        w: 0.022 + rng() * 0.016,
-      });
-    }
-    const clouds = [];
-    const nClouds = 2 + Math.floor(rng() * 3);
-    for (let i = 0; i < nClouds; i++) {
-      const cx = 0.08 + rng() * 0.55, cy = 0.06 + rng() * 0.14, w = 0.07 + rng() * 0.08;
-      // a cloud is a few overlapping puffs
-      for (let k = 0; k < 3; k++) clouds.push({ x: cx + (k - 1) * w * 0.55, y: cy - (k === 1 ? 0.015 : 0), w: w * (k === 1 ? 0.6 : 0.45), h: 0.022 + (k === 1 ? 0.012 : 0) });
-    }
-    const lightDir = sun.x > 0.5 ? 1 : -1; // in flipped space the sun is always right
-
-    const grid = new Uint8Array(COLS * ROWS);
-    const tone = new Float32Array(COLS * ROWS);
-    for (let r = 0; r < ROWS; r++) {
-      for (let c = 0; c < COLS; c++) {
-        let x = (c + 0.5) / COLS;
-        const y = (r + 0.5) / ROWS;
-        if (flip) x = 1 - x;
-        const j = (rng() - 0.5) * 0.02;
-        const yy = y + j;
-
-        // Sky: lighter toward the horizon and around the sun, with clouds.
-        let role = SKY;
-        const sd = Math.hypot((x - sun.x) * COLS, (y - sun.y) * ROWS) / COLS;
-        let t = 0.18 + 0.5 * Math.min(1, y / 0.42) + Math.max(0, 0.3 - sd * 1.4);
-        for (const cl of clouds) {
-          const d = ((x - cl.x) / cl.w) ** 2 + ((y - cl.y) / cl.h) ** 2;
-          if (d < 1) t = Math.max(t, 1 - d * 0.25 - (y - cl.y) * 4);
-        }
-        if (rng() < 0.004) t = 1; // the odd bright speck (stars at night)
-        if (sd < sun.r) { role = HILL; t = 0.95 - (sd / sun.r) * 0.45; }
-
-        const mB = 0.24 + (mtn(x) + 0.5) * 0.24;
-        if (yy > mB) {
-          role = MOUNTAIN;
-          const slope = (mtn(x + 0.008) - mtn(x - 0.008)) * 60 * lightDir;
-          t = 0.5 + clamp(slope, -0.4, 0.4) - (yy - mB) * 1.2 + (yy - mB < 0.02 ? 0.35 : 0);
-        }
-        const hB = 0.38 + 0.24 * (1 - x) + 0.1 * hill(x);
-        if (yy > hB) { role = HILL; t = 0.55 + 0.3 * Math.sin((yy - hB) * 70) - (yy - hB) * 0.6; }
-        const eB = 0.52 + 0.2 * (1 - x) + 0.1 * ember(x);
-        if (yy > eB) { role = EMBER; t = 0.6 + 0.25 * Math.sin((yy - eB) * 55 + x * 6) - (yy - eB) * 0.8; }
-        const fB = 0.54 + 0.24 * x + 0.07 * forest(x);
-        if (yy > fB) { role = TREE; t = 0.62 - (yy - fB) * 2.2 + (rng() < 0.12 ? 0.3 : 0); }
-        const frB = 0.78 + 0.08 * x + 0.08 * front(x);
-        if (yy > frB) { role = HILL; t = 0.65 + 0.25 * Math.sin((yy - frB) * 80) - (yy - frB) * 1.2; }
-        const f2B = 0.89 - 0.05 * x + 0.06 * front2(x);
-        if (yy > f2B) { role = EMBER; t = 0.7 + 0.2 * Math.sin((yy - f2B) * 90 - x * 8) - (yy - f2B) * 2; }
-
-        if (y > river.start) {
-          const k = (y - river.start) / (1 - river.start);
-          const xr = 0.5 + river.amp * Math.sin(k * river.freq + river.phase) * (0.5 + 0.8 * k);
-          const w = 0.015 + 0.05 * k + 0.07 * k * k;
-          const dx = Math.abs(x - xr);
-          if (dx < w + j * 0.5) {
-            role = WATER;
-            // glints run across the current; banks are a touch darker
-            const ripple = Math.sin(y * ROWS * 1.6 + x * 23 + river.phase * 3);
-            t = 0.45 + (ripple > 0.72 ? 0.5 : 0) - (dx / w) * 0.25 + k * 0.1;
-          }
-        }
-        for (const tr of trees) {
-          const top = tr.base - tr.h;
-          const half = tr.w * (yy - top) / tr.h;
-          if (yy > top && yy < tr.base && Math.abs(x - tr.x) < half) {
-            role = TREE;
-            const side = (x - tr.x) / Math.max(half, 1e-3) * lightDir; // lit on the sun side
-            t = 0.35 + side * 0.3 + (1 - (yy - top) / tr.h) * 0.25;
-            break;
-          }
-        }
-        grid[r * COLS + c] = role;
-        tone[r * COLS + c] = t;
-      }
-    }
-    return { grid, tone, sun: { x: flip ? 1 - sun.x : sun.x, y: sun.y } };
-  }
-
-  // ---------- More landscapes ----------
-  // Each composer sets up its layout from the random stream, then paints one
-  // cell at a time: o.role is which of the six colours, o.t its shade (0..1).
-  // Distances are in picture widths (the picture is 1.5x wider than tall).
-  const dist = (x, y, cx, cy) => Math.hypot(x - cx, (y - cy) / 1.5);
-  function paintComposition(scene, rng) {
-    const grid = new Uint8Array(COLS * ROWS);
-    const tone = new Float32Array(COLS * ROWS);
-    const o = { role: SKY, t: 0 };
-    for (let r = 0; r < ROWS; r++) {
-      for (let c = 0; c < COLS; c++) {
-        let x = (c + 0.5) / COLS;
-        const y = (r + 0.5) / ROWS;
-        if (scene.flip) x = 1 - x;
-        const j = (rng() - 0.5) * 0.02; // grainy edges
-        o.role = SKY; o.t = 0.5;
-        scene.paint(x, y, j, o, rng);
-        grid[r * COLS + c] = o.role;
-        tone[r * COLS + c] = clamp(o.t, 0, 1);
-      }
-    }
-    const sun = scene.sun;
-    return { grid, tone, sun: { x: scene.flip ? 1 - sun.x : sun.x, y: sun.y } };
-  }
-
-  // Sky lighter toward the horizon and around the sun, with puffy clouds.
-  function makeSky(rng, sun, horizon, nClouds) {
-    const clouds = [];
-    for (let i = 0; i < nClouds; i++) {
-      const cx = 0.08 + rng() * 0.6, cy = 0.06 + rng() * 0.16, w = 0.07 + rng() * 0.08;
-      for (let k = 0; k < 3; k++) clouds.push({ x: cx + (k - 1) * w * 0.55, y: cy - (k === 1 ? 0.015 : 0), w: w * (k === 1 ? 0.6 : 0.45), h: 0.022 + (k === 1 ? 0.012 : 0) });
-    }
-    return (x, y) => {
-      const sd = dist(x, y, sun.x, sun.y);
-      let t = 0.18 + 0.5 * Math.min(1, y / horizon) + Math.max(0, 0.3 - sd * 1.4);
-      for (const cl of clouds) {
-        const d = ((x - cl.x) / cl.w) ** 2 + ((y - cl.y) / cl.h) ** 2;
-        if (d < 1) t = Math.max(t, 1 - d * 0.25 - (y - cl.y) * 4);
-      }
-      return t;
-    };
-  }
-
-  // Desert Dusk: flat-topped mesas against a low sun, rippled dunes, saguaros
-  // and a small oasis on the desert floor.
-  function desertDusk(rng) {
-    const flip = rng() < 0.5;
-    const H = 0.55 + rng() * 0.03;
-    const sun = { x: 0.3 + rng() * 0.35, y: H - 0.14 - rng() * 0.05, r: 0.1 + rng() * 0.03 };
-    const mesas = [];
-    for (let x0 = 0.02 + rng() * 0.1; x0 < 0.82 && mesas.length < 3;) {
-      const w = 0.14 + rng() * 0.2;
-      mesas.push({ x0, x1: x0 + w, top: 0.27 + rng() * 0.12 });
-      x0 += w + 0.08 + rng() * 0.2;
-    }
-    const floorN = ridge(rng, 3, 9), d1 = ridge(rng, 2, 6), d2 = ridge(rng, 2, 5);
-    const d1p = rng() * 6, d2p = rng() * 6;
-    const cacti = [];
-    for (let i = 0, n = 4 + Math.floor(rng() * 3); i < n; i++) {
-      cacti.push({ x: 0.05 + rng() * 0.9, base: 0.72 + rng() * 0.2, h: 0.1 + rng() * 0.1, aL: 0.35 + rng() * 0.3, aR: 0.25 + rng() * 0.35 });
-    }
-    const pool = { x: 0.3 + rng() * 0.4, y: H + 0.05 + rng() * 0.02, rx: 0.15 + rng() * 0.05, ry: 0.028 };
-    const sky = makeSky(rng, sun, H, 1 + Math.floor(rng() * 2));
-    const saguaro = (x, yy, k) => {
-      const w = 0.011, armY = k.base - k.h * k.aL, armY2 = k.base - k.h * k.aR;
-      if (Math.abs(x - k.x) < w && yy < k.base && yy > k.base - k.h + (Math.abs(x - k.x) > w * 0.6 ? 0.004 : 0)) return true;
-      if (x < k.x && x > k.x - 0.032 && Math.abs(yy - armY) < 0.008) return true;            // left arm, out
-      if (Math.abs(x - (k.x - 0.03)) < 0.009 && yy < armY && yy > armY - k.h * 0.35) return true; // and up
-      if (x > k.x && x < k.x + 0.03 && Math.abs(yy - armY2) < 0.008) return true;
-      if (Math.abs(x - (k.x + 0.028)) < 0.009 && yy < armY2 && yy > armY2 - k.h * 0.28) return true;
-      return false;
-    };
-    return { flip, sun, paint(x, y, j, o) {
-      const yy = y + j;
-      o.t = sky(x, y);
-      const sd = dist(x, y, sun.x, sun.y);
-      if (sd < sun.r) { o.role = HILL; o.t = 0.95 - (sd / sun.r) * 0.4; }
-      for (const m of mesas) {
-        const below = yy - m.top;
-        if (below < 0 || yy > H + 0.03) continue;
-        const flare = below > 0.1 ? (below - 0.1) * 0.9 : 0; // steep walls that spread into scree
-        const l = m.x0 - flare, r = m.x1 + flare;
-        if (x < l || x > r) continue;
-        const across = (x - l) / (r - l);
-        const away = sun.x < (m.x0 + m.x1) / 2 ? across : 1 - across; // the side turned from the sun
-        o.role = away > 0.7 ? TREE : MOUNTAIN;
-        o.t = 0.5 + 0.18 * Math.sin(yy * ROWS * 0.85) - below * 0.9 + (below < 0.012 ? 0.35 : 0) - (away > 0.7 ? 0.1 : 0);
-      }
-      const fl = H + 0.012 * floorN(x);
-      if (yy > fl) { o.role = HILL; o.t = 0.45 + 0.15 * Math.sin(x * 40 + yy * 30) - (yy - fl) * 0.4; }
-      const pd = ((x - pool.x) / pool.rx) ** 2 + ((yy - pool.y) / pool.ry) ** 2;
-      if (pd < 1) { o.role = WATER; o.t = 0.55 + (Math.sin(x * 120) > 0.7 ? 0.35 : 0) - pd * 0.2; }
-      const c1 = 0.66 + 0.05 * Math.sin(x * 6 + d1p) + 0.04 * d1(x);
-      if (yy > c1) { o.role = EMBER; o.t = 0.62 + 0.2 * Math.sin((yy - c1) * 95 + x * 18) - (yy - c1) * 1.2 + (yy - c1 < 0.012 ? 0.3 : 0); }
-      for (const k of cacti) if (saguaro(x, yy, k)) { o.role = TREE; o.t = 0.35 + (x > k.x ? 0.2 : 0); }
-      const c2 = 0.84 + 0.05 * Math.sin(x * 5 + d2p) + 0.04 * d2(x);
-      if (yy > c2) { o.role = HILL; o.t = 0.7 + 0.2 * Math.sin((yy - c2) * 110 - x * 22) - (yy - c2) * 1.5 + (yy - c2 < 0.012 ? 0.25 : 0); }
-    } };
-  }
-
-  // Coastal Morning: a sea horizon with a glittering sun path, a headland,
-  // a cliff with a striped lighthouse, a sailboat and a sandy beach.
-  function coastalMorning(rng) {
-    const flip = rng() < 0.5;
-    const H = 0.47 + rng() * 0.04;
-    const sun = { x: 0.6 + rng() * 0.22, y: H - 0.1 - rng() * 0.08, r: 0.06 + rng() * 0.015 };
-    const head = ridge(rng, 3, 8), headStart = 0.5 + rng() * 0.1;
-    const edgeN = ridge(rng, 4, 10);
-    const cliffX = 0.3 + rng() * 0.06, cliffTop = 0.34 + rng() * 0.05;
-    const lh = { x: 0.1 + rng() * 0.08, h: 0.19 + rng() * 0.04 };
-    const boat = { x: 0.48 + rng() * 0.26, y: H + 0.08 + rng() * 0.07 };
-    const beachN = ridge(rng, 2, 5), bp = rng() * 6;
-    const sky = makeSky(rng, sun, H, 2 + Math.floor(rng() * 2));
-    const groundAt = (x) => cliffTop + 0.015 * Math.sin(x * 20);
-    return { flip, sun, paint(x, y, j, o, r) {
-      const yy = y + j;
-      o.t = sky(x, y);
-      const sd = dist(x, y, sun.x, sun.y);
-      if (sd < sun.r) { o.role = HILL; o.t = 0.95 - (sd / sun.r) * 0.4; }
-      if (x > headStart) {
-        const top = H - 0.015 - 0.12 * Math.min(1, (x - headStart) * 4) * (0.65 + head(x));
-        if (yy > top && y < H + 0.004) { o.role = MOUNTAIN; o.t = 0.45 + (yy - top < 0.01 ? 0.25 : 0); }
-      }
-      if (y >= H) { // the sea
-        const k = (y - H) / (1 - H);
-        o.role = WATER;
-        o.t = 0.3 + k * 0.25 + (Math.sin(y * ROWS * 1.1 + Math.sin(x * 9 + y * 20) * 2.2) > 0.8 ? 0.45 : 0);
-        if (Math.abs(x - sun.x) < 0.025 + k * 0.07 && r() < 0.4) o.t = 1; // glitter under the sun
-      }
-      const edge = cliffX + 0.05 * edgeN(y) + Math.max(0, y - cliffTop) * 0.18;
-      const top = groundAt(x);
-      if (x < edge && yy > top) {
-        if (yy - top < 0.055) { o.role = TREE; o.t = 0.62 - (yy - top) * 6; }                 // grassy top
-        else { o.role = EMBER; o.t = 0.45 + 0.22 * Math.sin(yy * ROWS * 0.7 + x * 8) + (x > edge - 0.015 ? 0.25 : 0); } // rock strata
-      }
-      const ly = groundAt(lh.x) + 0.004 - yy; // height above the lighthouse's footing
-      const half = 0.022 - 0.008 * Math.min(1, ly / lh.h);
-      if (ly > 0 && ly < lh.h && Math.abs(x - lh.x) < half) {
-        o.role = Math.floor(ly / (lh.h / 6)) % 2 ? EMBER : SKY;
-        o.t = x > lh.x ? 0.85 : 0.5;
-      } else if (ly >= lh.h && ly < lh.h + 0.035 && Math.abs(x - lh.x) < 0.016) {
-        o.role = HILL; o.t = 0.98;                                                              // the lamp
-      } else if (ly >= lh.h + 0.035 && ly < lh.h + 0.065 && Math.abs(x - lh.x) < 0.02 * (1 - (ly - lh.h - 0.035) / 0.03)) {
-        o.role = TREE; o.t = 0.3;                                                               // the cap
-      }
-      const hy = yy - (boat.y - 0.014);
-      if (hy > 0 && hy < 0.014 && Math.abs(x - boat.x) < 0.045 - hy * 1.4) { o.role = TREE; o.t = 0.3; }
-      const sy = boat.y - 0.016 - yy;
-      if (sy > 0 && sy < 0.1 && x > boat.x - 0.002 && x < boat.x + 0.04 * (1 - sy / 0.1)) { o.role = SKY; o.t = 0.95; }
-      if (sy > 0 && sy < 0.075 && x < boat.x - 0.004 && x > boat.x - 0.025 * (1 - sy / 0.075)) { o.role = EMBER; o.t = 0.7; }
-      const bTop = 0.85 + 0.035 * Math.sin(x * 4 + bp) + 0.03 * beachN(x);
-      if (yy > bTop) {
-        if (yy - bTop < 0.014) { o.role = WATER; o.t = 0.95; }                                // foam line
-        else { o.role = HILL; o.t = 0.55 + 0.15 * Math.sin(x * 50 + yy * 40) + (yy - bTop) * 0.8; }
-      }
-    } };
-  }
-
-  // Autumn Orchard: rolling hills, a field with rows of round fruit trees
-  // in perspective, a farmhouse and a pond.
-  function autumnOrchard(rng) {
-    const flip = rng() < 0.5;
-    const H = 0.42 + rng() * 0.04;
-    const sun = { x: 0.62 + rng() * 0.22, y: 0.12 + rng() * 0.06, r: 0.06 + rng() * 0.015 };
-    const far = ridge(rng, 3, 8), mid = ridge(rng, 2, 6);
-    const pond = { x: 0.15 + rng() * 0.25, y: 0.69 + rng() * 0.04, rx: 0.12 + rng() * 0.05, ry: 0.035 };
-    const house = { x: 0.55 + rng() * 0.3, base: H + 0.08, w: 0.05, h: 0.045 };
-    const trees = [];
-    [[0.58, 0.024], [0.71, 0.034], [0.88, 0.05]].forEach(([ty, tr]) => {
-      for (let tx = rng() * tr * 3; tx < 1 + tr; tx += tr * (3.2 + rng() * 1.4)) {
-        trees.push({ x: tx, y: ty - tr, r: tr * (0.9 + rng() * 0.2), seed: rng() * 6 });
-      }
-    });
-    const sky = makeSky(rng, sun, H, 2 + Math.floor(rng() * 2));
-    return { flip, sun, paint(x, y, j, o, r) {
-      const yy = y + j;
-      o.t = sky(x, y);
-      const sd = dist(x, y, sun.x, sun.y);
-      if (sd < sun.r) { o.role = HILL; o.t = 0.95 - (sd / sun.r) * 0.4; }
-      const hTop = H - 0.07 + 0.08 * (far(x) + 0.5);
-      if (yy > hTop) { o.role = MOUNTAIN; o.t = 0.55 - (yy - hTop) * 1.5 + (yy - hTop < 0.01 ? 0.2 : 0); }
-      const fTop = H + 0.03 + 0.03 * mid(x);
-      if (yy > fTop) { o.role = HILL; o.t = 0.5 + 0.25 * Math.sin(3 / (yy - fTop + 0.04) + x * 2) - (yy - fTop) * 0.4; } // furrows
-      const pd = ((x - pond.x) / pond.rx) ** 2 + ((yy - pond.y) / pond.ry) ** 2;
-      if (pd < 1) { o.role = WATER; o.t = 0.6 + (Math.sin(x * 90 + yy * 40) > 0.75 ? 0.3 : 0) - pd * 0.2; }
-      const hx = x - house.x, hb = house.base - yy;
-      if (Math.abs(hx) < house.w / 2 && hb > 0 && hb < house.h) {
-        o.role = WATER; o.t = hx > 0 ? 0.8 : 0.55;                                         // white walls
-        if (Math.abs(hx) < 0.007 && hb < house.h * 0.55) { o.role = EMBER; o.t = 0.4; }     // door
-      }
-      if (hb >= house.h && hb < house.h + 0.04 && Math.abs(hx) < (house.w / 2 + 0.008) * (1 - (hb - house.h) / 0.04)) { o.role = TREE; o.t = 0.4; } // roof
-      for (const t of trees) {
-        if (Math.abs(x - t.x) < t.r * 0.16 && yy > t.y && yy < t.y + t.r * 1.35) { o.role = TREE; o.t = 0.35; continue; } // trunk
-        const a = Math.atan2(yy - t.y, (x - t.x) * 1.5);
-        const d = dist(x, yy, t.x, t.y) / (t.r * (1 + 0.1 * Math.sin(a * 5 + t.seed)));
-        if (d < 1) {
-          o.role = EMBER;
-          o.t = 0.5 + (x - t.x) / t.r * 0.25 - (yy - t.y) / t.r * 0.15;
-          if (r() < 0.07) { o.role = HILL; o.t = 0.9; }                                          // fruit
-        }
-      }
-    } };
-  }
-
-  // Northern Night: stars, an aurora and the moon over snowy peaks that are
-  // mirrored in a still lake, spruces on the shore and a cabin with a lit window.
-  function northernNight(rng) {
-    const flip = rng() < 0.5;
-    const L = 0.6 + rng() * 0.03;
-    const sun = { x: 0.65 + rng() * 0.17, y: 0.14 + rng() * 0.06, r: 0.05 + rng() * 0.012 }; // the moon
-    const peaks = ridge(rng, 6, 16);
-    const summits = [];
-    for (let px = -0.05 + rng() * 0.1; px < 1.1; px += 0.14 + rng() * 0.16) {
-      summits.push({ x: px, h: 0.1 + rng() * 0.2, w: 0.12 + rng() * 0.12 });
-    }
-    const ap = rng() * 6, ap2 = rng() * 6;
-    const spruces = [];
-    for (let tx = rng() * 0.05; tx < 1; tx += 0.025 + rng() * 0.05) {
-      if (rng() < 0.8) spruces.push({ x: tx, h: 0.05 + rng() * 0.09, w: 0.016 + rng() * 0.01 });
-    }
-    const bankN = ridge(rng, 2, 5);
-    const cabin = { x: 0.15 + rng() * 0.25, w: 0.1, h: 0.055 };
-    // sharp summits: the highest of several triangles, roughened a little
-    const mTop = (x) => {
-      let h = 0.03;
-      for (const p of summits) h = Math.max(h, p.h * (1 - Math.abs(x - p.x) / p.w));
-      return L - 0.03 - h - 0.012 * peaks(x);
-    };
-    const bankTop = (x) => 0.87 + 0.035 * bankN(x);
-    return { flip, sun, paint(x, y, j, o, r) {
-      const yy = y + j;
-      o.role = SKY; o.t = 0.12 + 0.4 * Math.min(1, y / 0.55);
-      if (y < L && r() < 0.012) o.t = 1;                                                     // stars
-      const a = 0.12 + 0.07 * Math.sin(x * 5 + ap) + 0.03 * Math.sin(x * 13 + ap2);
-      const th = 0.05 + 0.025 * Math.sin(x * 7 + ap2);
-      if (y > a && y < a + th) { o.role = EMBER; o.t = 0.35 + 0.5 * (Math.sin(x * 70) * 0.5 + 0.5) * (1 - (y - a) / th); } // aurora curtains
-      const sd = dist(x, y, sun.x, sun.y);
-      if (sd < sun.r) { o.role = HILL; o.t = 0.95 - (sd / sun.r) * 0.35; }
-      const m = mTop(x);
-      const paintPeak = (yv, dim) => {
-        if (m < L - 0.12 && yv - m < 0.03 + 0.02 * Math.sin(x * 40)) { o.role = WATER; o.t = 0.85 - dim; } // snow on the high tops
-        else { o.role = MOUNTAIN; o.t = 0.5 + (mTop(x - 0.006) - mTop(x + 0.006)) * 25 - (yv - m) * 1.2 - dim; } // lit on one face
-      };
-      if (yy > m && y < L) paintPeak(yy, 0);
-      if (y >= L) { // the lake mirrors everything above it, a little darker
-        const ym = 2 * L - y;
-        o.role = SKY; o.t = 0.1 + 0.3 * Math.min(1, ym / 0.55);
-        if (ym > m) paintPeak(ym, 0.25);
-        if (Math.sin(y * ROWS * 2.2 + x * 6) > 0.93) o.t += 0.2;                            // ripples
-        if (Math.abs(x - sun.x) < 0.018 + (y - L) * 0.1 && Math.sin(y * ROWS * 1.4) > -0.2) { o.role = HILL; o.t = 0.75; } // moonlight
-      }
-      for (const s of spruces) {
-        const up = L + 0.006 - yy;
-        if (up > 0 && up < s.h && Math.abs(x - s.x) < s.w * (1 - up / s.h) * (0.75 + 0.25 * Math.abs(Math.sin(up * 160)))) { o.role = TREE; o.t = 0.3 + (x > s.x ? 0.15 : 0); }
-      }
-      const bt = bankTop(x);
-      if (yy > bt) { o.role = WATER; o.t = 0.6 + 0.2 * Math.sin(x * 30 + yy * 50) - (yy - bt) * 0.5; } // snowy bank
-      const cb = bankTop(cabin.x) + 0.01 - yy, cx = x - cabin.x;
-      if (Math.abs(cx) < cabin.w / 2 && cb > 0 && cb < cabin.h) {
-        o.role = EMBER; o.t = 0.4 + 0.15 * Math.sin(yy * ROWS * 1.6);                          // log walls
-        if (Math.abs(cx - cabin.w * 0.18) < 0.012 && cb > cabin.h * 0.3 && cb < cabin.h * 0.75) { o.role = HILL; o.t = 0.95; } // lit window
-      }
-      if (cb >= cabin.h && cb < cabin.h + 0.045 && Math.abs(cx) < (cabin.w / 2 + 0.012) * (1 - (cb - cabin.h) / 0.045)) {
-        o.role = cb - cabin.h < 0.008 ? TREE : WATER; o.t = 0.85;                                // snowy roof
-      }
-    } };
-  }
-
-  // Lavender Fields: rows of lavender running to the horizon, a lone tree on
-  // the hills, a farmhouse, a brook and poppies in the foreground.
-  function lavenderFields(rng) {
-    const flip = rng() < 0.5;
-    const H = 0.5 + rng() * 0.04;
-    const sun = { x: 0.62 + rng() * 0.2, y: H - 0.07 - rng() * 0.05, r: 0.055 + rng() * 0.015 };
-    const far = ridge(rng, 3, 8);
-    const vp = { x: 0.35 + rng() * 0.3, y: H - 0.03 };
-    const freq = 11 + rng() * 4;
-    const tree = { x: 0.6 + rng() * 0.25, r: 0.045 };
-    const house = { x: 0.12 + rng() * 0.25, w: 0.07, h: 0.04 };
-    const bp = rng() * 6;
-    const sky = makeSky(rng, sun, H, 3 + Math.floor(rng() * 2));
-    const hillTop = (x) => H - 0.03 - 0.07 * (far(x) + 0.5);
-    return { flip, sun, paint(x, y, j, o, r) {
-      const yy = y + j;
-      o.t = sky(x, y);
-      const sd = dist(x, y, sun.x, sun.y);
-      if (sd < sun.r) { o.role = EMBER; o.t = 0.8 - (sd / sun.r) * 0.3; }                    // a low, rosy sun
-      const ht = hillTop(x);
-      if (yy > ht) { o.role = MOUNTAIN; o.t = 0.55 - (yy - ht) * 1.5 + (yy - ht < 0.008 ? 0.2 : 0); }
-      const tb = hillTop(tree.x) + 0.004;                                                       // the lone tree
-      if (Math.abs(x - tree.x) < 0.006 && yy < tb && yy > tb - 0.05) { o.role = TREE; o.t = 0.25; }
-      if (dist(x, yy, tree.x, tb - 0.065) < tree.r) { o.role = TREE; o.t = 0.4 + (x - tree.x) * 6; }
-      const hb = hillTop(house.x) + 0.012 - yy, hx = x - house.x;
-      if (Math.abs(hx) < house.w / 2 && hb > 0 && hb < house.h) { o.role = WATER; o.t = hx > 0 ? 0.85 : 0.6; }
-      if (hb >= house.h && hb < house.h + 0.035 && Math.abs(hx) < (house.w / 2 + 0.008) * (1 - (hb - house.h) / 0.035)) { o.role = EMBER; o.t = 0.5; }
-      if (yy > H) { // rows converging on the horizon
-        const u = (x - vp.x) / (yy - vp.y);
-        const sv = Math.sin(u * freq);
-        const near = Math.min(1, (yy - H) / 0.45);
-        if (sv > -0.25 + 0.2 * (1 - near)) { o.role = HILL; o.t = 0.4 + 0.3 * sv + (r() < 0.2 ? 0.25 : 0); }
-        else { o.role = TREE; o.t = 0.35 + near * 0.2; }
-        const xr = 0.12 + 0.06 * Math.sin(yy * 14 + bp) + (yy - H) * 0.25;                  // the brook
-        if (yy > H + 0.12 && Math.abs(x - xr) < 0.01 + (yy - H) * 0.03) { o.role = WATER; o.t = 0.6 + (Math.sin(yy * 200) > 0.6 ? 0.3 : 0); }
-        if (yy > 0.78 && r() < (yy - 0.78) * 0.18) { o.role = EMBER; o.t = 0.85; }          // poppies
-      }
-    } };
-  }
-
-  const COMPOSERS = [null, desertDusk, coastalMorning, autumnOrchard, northernNight, lavenderFields];
-
-  // ---------- Difficulty ----------
-  // Scenes ease in. Early ones use fewer colors (the smallest color is folded
-  // into its closest neighbour), bigger carts (so fewer of them) and a roomier
-  // yard where fewer carts block each other. From scene RAMP_SCENES + 1 on,
-  // everything is at full strength: six colors, smaller carts, a tight yard.
-  // None of this touches solvability: the planner and the yard packing below
-  // guarantee a release order whatever the settings.
-  const RAMP_SCENES = 9;
-  function difficulty(index) {
-    const d = Math.min(1, index / RAMP_SCENES);
-    return {
-      d,
-      colors: d < 0.2 ? 4 : d < 0.55 ? 5 : 6,    // scenes 1-2: 4, 3-5: 5, then 6
-      targets: CART_TARGETS.map((t) => Math.round(t * lerp(1.45, 0.88, d))),
-      blockW: lerp(0.6, 2.8, d),                  // how much packing favours carts that block others
-      nearW: lerp(0.25, 1.1, d),                  // how much it favours hugging neighbours
-    };
-  }
-  // Fold the least-used colors into their nearest neighbour until only
-  // `keep` remain. Returns a role -> role map.
-  function mergeRoles(grid, colors, keep) {
-    const map = [0, 1, 2, 3, 4, 5];
-    const count = new Array(6).fill(0);
-    for (const v of grid) count[v]++;
-    const rgb = colors.map(([, hex]) => mixRGB(hex, 0));
-    let active = map.filter((r) => count[r] > 0);
-    while (active.length > keep) {
-      const r = active.reduce((a, b) => (count[b] < count[a] ? b : a));
-      let best = -1, bestD = Infinity;
-      for (const o of active) {
-        if (o === r) continue;
-        const dd = (rgb[r][0] - rgb[o][0]) ** 2 + (rgb[r][1] - rgb[o][1]) ** 2 + (rgb[r][2] - rgb[o][2]) ** 2;
-        if (dd < bestD) { bestD = dd; best = o; }
-      }
-      for (let k = 0; k < 6; k++) if (map[k] === r) map[k] = best;
-      count[best] += count[r]; count[r] = 0;
-      active = active.filter((a) => a !== r);
-    }
-    return map;
-  }
-
-  // ---------- Level planning ----------
-  // Simulate draining the picture from the bottom to decide which carts exist
-  // (color + capacity) in an order that is always playable.
-  function planCarts(columns, rng, targets = CART_TARGETS) {
-    const cols = columns.map((c) => c.slice());
-    let left = cols.reduce((a, c) => a + c.length, 0);
-    const seq = [];
-    const minCart = targets[0] * 0.36, maxCart = targets[1] * 1.22;
-    while (left > 0) {
-      const exp = new Array(6).fill(0);
-      for (const col of cols) if (col.length) exp[roleOf(col[0])]++;
-      const role = weighted(rng, exp.map((e) => e * e));
-      const target = targets[rng() < 0.5 ? 0 : 1];
-      let got = 0;
-      const open = [];
-      for (let c = 0; c < COLS; c++) if (cols[c].length && roleOf(cols[c][0]) === role) open.push(c);
-      while (got < target && open.length) {
-        const i = (rng() * open.length) | 0;
-        const col = cols[open[i]];
-        col.shift();
-        got++;
-        if (!col.length || roleOf(col[0]) !== role) { open[i] = open[open.length - 1]; open.pop(); }
-      }
-      left -= got;
-      // Fold tiny leftovers into an earlier cart of the same color.
-      if (got < minCart) {
-        const prev = [...seq].reverse().find((s) => s.role === role && s.cap + got <= maxCart);
-        if (prev) { prev.cap += got; continue; }
-      }
-      seq.push({ role, cap: got });
-    }
-    const big = (targets[0] + targets[1]) / 2;
-    for (const s of seq) s.len = s.cap > big ? 3 : 2;
-    return seq;
-  }
-
-  // Place carts so the planned order can always be released:
-  // each newly placed cart's exit path is clear of carts placed before it,
-  // and we place in reverse order of release.
-  function placeCarts(seq, rng, diff = difficulty(RAMP_SCENES)) {
-    for (let rows = YARD_ROWS; rows < YARD_ROWS + 8; rows++) {
-      for (let attempt = 0; attempt < 40; attempt++) {
-        const res = tryPlace(seq, rng, YARD_COLS, rows, diff);
-        if (res) return { carts: res, cols: YARD_COLS, rows };
-      }
-    }
-    throw new Error('Could not place carts');
-  }
-  function tryPlace(seq, rng, W, H, diff) {
-    const occ = new Array(W * H).fill(null);
-    const placed = [];
-    const inB = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
-    for (let i = seq.length - 1; i >= 0; i--) {
-      const s = seq[i];
-      let best = null, bestScore = -Infinity;
-      for (let hy = 0; hy < H; hy++) {
-        for (let hx = 0; hx < W; hx++) {
-          for (let d = 0; d < 4; d++) {
-            const [dx, dy] = DIRS[d];
-            const cells = [];
-            let ok = true;
-            for (let k = 0; k < s.len; k++) {
-              const x = hx - dx * k, y = hy - dy * k;
-              if (!inB(x, y) || occ[y * W + x]) { ok = false; break; }
-              cells.push([x, y]);
-            }
-            if (!ok) continue;
-            let px = hx + dx, py = hy + dy;
-            while (inB(px, py)) { if (occ[py * W + px]) { ok = false; break; } px += dx; py += dy; }
-            if (!ok) continue;
-            // Score: block earlier carts' paths, hug neighbours, stay compact.
-            let blocks = 0, near = 0;
-            for (const p of placed) {
-              const [pdx, pdy] = DIRS[p.dir];
-              let x = p.hx + pdx, y = p.hy + pdy;
-              while (inB(x, y)) {
-                if (cells.some(([cx, cy]) => cx === x && cy === y)) { blocks++; break; }
-                x += pdx; y += pdy;
-              }
-            }
-            for (const [cx, cy] of cells) {
-              for (const [ax, ay] of DIRS) {
-                const nx = cx + ax, ny = cy + ay;
-                if (!inB(nx, ny)) near += 0.5; else if (occ[ny * W + nx]) near++;
-              }
-            }
-            const score = blocks * diff.blockW + near * diff.nearW + rng() * 2.5;
-            if (score > bestScore) { bestScore = score; best = { hx, hy, dir: d, cells }; }
-          }
-        }
-      }
-      if (!best) return null;
-      const cart = { ...s, ...best };
-      for (const [x, y] of best.cells) occ[y * W + x] = cart;
-      placed.push(cart);
-    }
-    return placed;
-  }
-
   // ---------- Theme ----------
-  // Colors for everything drawn on the canvas. `shadowOf(a)` is a soft shadow of
-  // strength a (warm brown in light mode, deeper and neutral in dark mode).
-  const THEMES = {
-    light: {
-      frame: '#fffaf3', frameShadow: 'rgba(90,70,40,0.16)', line: '#e4dacb', picBg: '#fcf9f4',
-      glow: '255,244,220', glowA: 0.22, vignette: 'rgba(70,45,20,0.16)', glass: 'rgba(60,40,20,0.14)',
-      bed0: '#efe6d9', bed1: '#e2d6c5', sleeper: '#d3c2a8', rail: '#a99a85', railHi: 'rgba(255,255,255,0.7)',
-      pill: '#fffdf9', pillFull: '#f3dcd2', dotOn: '#8a8378', dotOff: '#e4dacb', pillText: '#6f685e',
-      tunnel0: '#efe5d7', tunnel1: '#ddd0bd', tunnelEdge: '#d6c8b4', mouth: '70,55,40', pebble: '#cfc0aa',
-      yard: 'rgba(236,226,212,0.55)', yardEdge: 'rgba(214,200,180,0.6)', yardDot: '#e3d8c8',
-      wheel: '#45413b', chassis: '#4b4741', tyre: '#3f3b36',
-      label: '#a69e92', siding: '#fffdf9', sidingRail: '#ddd0bd', buffer: '#d6c8b4',
-      shadowRGB: '60,40,20', shadowK: 1,
-    },
-    dark: {
-      frame: '#2b2723', frameShadow: 'rgba(0,0,0,0.5)', line: '#3d3731', picBg: '#1d1a17',
-      glow: '255,226,180', glowA: 0.12, vignette: 'rgba(0,0,0,0.32)', glass: 'rgba(0,0,0,0.4)',
-      bed0: '#38322b', bed1: '#2c2823', sleeper: '#4a4238', rail: '#8c7f6d', railHi: 'rgba(255,255,255,0.16)',
-      pill: '#2c2824', pillFull: '#4a2f27', dotOn: '#c2b8a8', dotOff: '#4a433b', pillText: '#cfc5b6',
-      tunnel0: '#3b352e', tunnel1: '#2d2924', tunnelEdge: '#4b443a', mouth: '0,0,0', pebble: '#51483d',
-      yard: 'rgba(48,43,37,0.6)', yardEdge: 'rgba(78,70,60,0.7)', yardDot: '#433c34',
-      wheel: '#6b645a', chassis: '#5d574f', tyre: '#5a544c',
-      label: '#7f766b', siding: '#2a2622', sidingRail: '#4a433a', buffer: '#5a5146',
-      shadowRGB: '0,0,0', shadowK: 2.2,
-    },
-  };
-  let T = THEMES.light;
-  const shadowOf = (a) => `rgba(${T.shadowRGB},${Math.min(0.85, a * T.shadowK)})`;
+  // T holds the colors for everything drawn on the canvas (see looks.js).
+  // Reduce Motion on the device turns every decoration off.
+  const motionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const calm = () => !!motionQuery && motionQuery.matches;
+  let look = Looks.lookById(store.get('sandfall.look', 'classic'));
+  let T = Looks.tokens(look.id, false);
+  let effects = store.get('sandfall.effects', true); // ambient effects
+  let largeText = store.get('sandfall.text', 'standard') === 'large';
 
   // ---------- Color symbols ----------
   // An optional shape for each of the six colors, so carts and sand can be
@@ -761,14 +112,20 @@
   }
 
   // ---------- State ----------
+  // `mode` is 'journey', 'daily' or 'practice'. `which` says which scene of it:
+  // a scene index, a date, or a practice level (with `tier`).
   const state = {
-    scene: 0, palette: null, shades: [], rgb32: null, hex: [], dark: [], tint: [], labels: [],
+    mode: 'journey', which: 0, tier: 'easy', title: '',
+    scene: 0, palette: null, shades: [], rgb32: null, lit32: null, dim32: null, hex: [], dark: [], labels: [],
     // grid: 0 = empty, otherwise (role * SHADES + shade) + 1
     grid: new Uint8Array(COLS * ROWS), moving: new Uint8Array(COLS * ROWS),
     dirty: true, stepAcc: 0, parity: 0, glint32: null, sun: { x: 0.8, y: 0.15 },
-    carts: [], yard: null, yardW: 0, yardH: 0, hover: null,
+    carts: [], yard: null, yardW: 0, yardH: 0, hover: null, focus: null,
     sidings: [], ringPhase: 0,
-    particles: [], fx: [], total: 0, collected: 0, cartsFilled: 0,
+    particles: [], fx: [], bloom: [], waves: [], gold: -1, total: 0, collected: 0, cartsFilled: 0,
+    // clean: no bump, no hint, no cart sent back to the yard so far.
+    // bonus: this scene started with the extra siding from a streak.
+    clean: true, bonus: false, result: null, party: null,
     complete: false, lastPct: -1, flow: 0, time: 0, timeScale: 1, fastTarget: 1, paused: false,
     symbols: store.get('sandfall.symbols', false),
   };
@@ -776,117 +133,96 @@
 
   // The picture lives in a COLS x ROWS buffer, one pixel per grain, and is
   // scaled up crisply when drawn. `ghost` keeps the untouched original.
-  const pic = document.createElement('canvas');
-  pic.width = COLS; pic.height = ROWS;
+  const pic = newCanvas(COLS, ROWS);
   const picCtx = pic.getContext('2d');
   const picImg = picCtx.createImageData(COLS, ROWS);
   const picPx = new Uint32Array(picImg.data.buffer);
   let picDirty = true;
-  const ghost = document.createElement('canvas');
-  ghost.width = COLS; ghost.height = ROWS;
+  const ghost = newCanvas(COLS, ROWS);
+  const shade = newCanvas(COLS, ROWS); // the sand's outline, for the shadow it casts on the back panel
 
-  // Copy the grain grid into the picture buffer. Grains that just moved
-  // catch the light for a few frames, which gives flowing sand its shimmer.
+  // Copy the grain grid into the picture buffer. Grains that just moved catch
+  // the light for a few frames, which gives flowing sand its shimmer. Open
+  // slopes are lit from the top left and shaded on the right.
   let glinting = false;
   function renderGrid() {
     if (state.rebuild) return; // the end-of-scene rebuild owns the picture
-    const g = state.grid, mv = state.moving, rgb = state.rgb32, gl = state.glint32;
+    const g = state.grid, mv = state.moving, rgb = state.rgb32, gl = state.glint32, lit = state.lit32, dim = state.dim32;
     let any = false;
     for (let i = 0; i < g.length; i++) {
       const v = g[i];
       if (!v) { picPx[i] = 0; continue; }
-      if (mv[i]) { mv[i]--; picPx[i] = gl[v - 1]; any = true; } else picPx[i] = rgb[v - 1];
+      if (mv[i]) { mv[i]--; picPx[i] = gl[v - 1]; any = true; continue; }
+      const x = i % COLS;
+      picPx[i] = (i >= COLS && !g[i - COLS]) || (x && !g[i - 1]) ? lit[v - 1] : x < COLS - 1 && !g[i + 1] ? dim[v - 1] : rgb[v - 1];
     }
     glinting = any;
     picDirty = true;
   }
-
-  // A scene's finished picture, grain by grain (role * SHADES + shade + 1),
-  // plus the random stream that goes on to plan its carts. Used by the game
-  // and by the gallery thumbnails, so both always show the same picture.
-  function buildPicture(index) {
-    const pal = paletteOf(index);
-    const seed = 2024 + index * 7919;
-    const { grid, tone, sun } = generatePicture(seed, compositionOf(index));
-    const rng = mulberry32(seed ^ 0x5bd1e995);
-    const diff = difficulty(index);
-    const roles = mergeRoles(grid, pal.colors, diff.colors);
-    const values = new Uint8Array(COLS * ROWS);
-    for (let i = 0; i < COLS * ROWS; i++) {
-      const shade = clamp(Math.round(tone[i] * (SHADES - 1) + (rng() - 0.5) * 2.6), 0, SHADES - 1);
-      values[i] = roles[grid[i]] * SHADES + shade + 1;
-    }
-    return { pal, sun, values, rng, diff };
-  }
+  const pack = ([r, g, b]) => ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
   function paletteRGB32(pal) {
-    const out = new Uint32Array(pal.colors.length * SHADES);
-    pal.colors.forEach(([, hex], ri) => SHADE_STEPS.forEach((a, si) => {
-      const [r, g, b] = mixRGB(hex, a);
-      out[ri * SHADES + si] = ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
-    }));
-    return out;
+    return Uint32Array.from(pal.colors.flatMap(([, hex]) => SHADE_STEPS.map((a) => pack(mixRGB(hex, a)))));
   }
 
-  function startScene(index, resume = false) {
+  // ---------- Starting a scene ----------
+  const specOf = (mode, which, tier) =>
+    mode === 'daily' ? dailySpec(which) : mode === 'practice' ? practiceSpec(tier, which) : journeySpec(which);
+  const bankKey = () => Runs.bankKey(state.mode, state.tier);
+  const bank = () => Runs.parseBank(store.get(bankKey(), null));
+
+  /** Journey scene `index` (kept short for the browser console and the tests). */
+  const startScene = (index, resume = false) => startRun('journey', index, resume);
+
+  function startRun(mode, which, resume = false, tier = state.tier) {
     state.rebuild = null; // before anything draws: the rebuild owns the picture while it's set
-    state.scene = index;
-    store.set('sandfall.scene', index);
-    const { pal, sun, values, rng, diff } = buildPicture(index);
+    clearTimeout(doneTimer);
+    Object.assign(state, { mode, which, tier });
+    if (mode === 'journey') { state.scene = which; store.set('sandfall.scene', which); }
+    const spec = specOf(mode, which, tier);
+    const { pal, sun, values, carts, cols, rows } = buildLevel(spec);
+    state.title = spec.title;
     state.target = values; // the finished picture, for the rebuild at the end
     state.palette = pal;
     state.sun = sun;
 
-    state.shades = [];
-    state.rgb32 = new Uint32Array(pal.colors.length * SHADES);
-    state.glint32 = new Uint32Array(pal.colors.length * SHADES);
-    pal.colors.forEach(([, hex], ri) => SHADE_STEPS.forEach((a, si) => {
-      const [r, g, b] = mixRGB(hex, a);
-      state.shades.push(`rgb(${r},${g},${b})`);
-      state.rgb32[ri * SHADES + si] = ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
-      const [gr, gg, gb] = [r, g, b].map((ch) => Math.min(255, Math.round(ch + (255 - ch) * 0.1 + 3)));
-      state.glint32[ri * SHADES + si] = ((255 << 24) | (gb << 16) | (gg << 8) | gr) >>> 0;
-    }));
+    const tones = pal.colors.flatMap(([, hex]) => SHADE_STEPS.map((a) => mixRGB(hex, a)));
+    state.shades = tones.map(([r, g, b]) => `rgb(${r},${g},${b})`);
+    state.rgb32 = paletteRGB32(pal);
+    const toward = (rgb, to, p) => pack(rgb.map((ch) => Math.round(ch + (to - ch) * p)));
+    state.glint32 = Uint32Array.from(tones, (t) => toward(t, 255, 0.13));
+    state.lit32 = Uint32Array.from(tones, (t) => toward(t, 255, 0.24));
+    state.dim32 = Uint32Array.from(tones, (t) => toward(t, 0, 0.16));
     state.hex = pal.colors.map((c) => c[1]);
     state.labels = pal.colors.map((c) => c[0]);
-    state.dark = pal.colors.map(([, h]) => mix(h, luminance(h) > 0.75 ? -0.32 : -0.22));
-    state.tint = pal.colors.map(([, h]) => mix(h, luminance(h) > 0.75 ? 0.35 : 0.72));
+    state.dark = pal.colors.map(([, h]) => mix(h, luminance(h) > 0.75 ? -0.45 : -0.22));
 
     state.grid.set(values);
     state.moving.fill(0);
     state.dirty = true;
     state.stepAcc = 0;
-    // The planner reasons about columns (bottom grain first).
-    const planCols = [];
-    for (let c = 0; c < COLS; c++) {
-      const col = [];
-      for (let r = ROWS - 1; r >= 0; r--) col.push(state.grid[r * COLS + c] - 1);
-      planCols.push(col);
-    }
     renderGrid();
-    picCtx.putImageData(picImg, 0, 0);
-    picDirty = false;
     const gctx = ghost.getContext('2d');
-    gctx.clearRect(0, 0, COLS, ROWS);
-    gctx.drawImage(pic, 0, 0);
-    state.thumb = ghost.toDataURL();
+    gctx.putImageData(picImg, 0, 0);
 
-    const seq = planCarts(planCols, rng, diff.targets);
-    const { carts, cols, rows } = placeCarts(seq, rng, diff);
     state.yardW = cols; state.yardH = rows;
     state.yard = new Array(cols * rows).fill(null);
     state.carts = carts.map((c, i) => ({
       id: i, role: c.role, cap: c.cap, len: c.len,
       hx: c.hx, hy: c.hy, dir: c.dir, cells: c.cells,
       filled: 0, reserved: 0, acc: 0, settle: 0,
-      intro: 0.1 + (c.hy + c.hx * 0.6) * 0.045 + rng() * 0.06, // staggered drop-in
+      intro: c.intro,
       state: 'yard', shake: 0, anim: null, ring: 0, siding: -1, x: 0, y: 0, alpha: 1,
     }));
     for (const c of state.carts) for (const [x, y] of c.cells) state.yard[y * cols + x] = c;
 
-    state.sidings = new Array(START_SIDINGS).fill(null);
+    state.clean = true;
+    state.bonus = mode !== 'daily' && bank().siding > 0; // earned by three clean runs in a row
+    state.sidings = new Array(START_SIDINGS + (state.bonus ? 1 : 0)).fill(null);
     state.particles = [];
     state.fx = [];
-    state.hover = null;
+    state.bloom = []; state.waves = []; state.gold = -1;
+    state.result = state.party = null;
+    state.hover = state.focus = null;
     state.total = COLS * ROWS;
     state.collected = 0;
     state.cartsFilled = 0;
@@ -894,17 +230,54 @@
     state.lastPct = -1;
     state.ringPhase = 0;
     state.time = 0;
+    hint.until = 0;
 
-    $('sceneName').textContent = `SCENE ${index + 1} · ${sceneTitle(index).toUpperCase()}`;
     barFill.style.background = `linear-gradient(90deg, ${state.hex[1]}, ${state.hex[4]}, ${state.hex[5]})`;
     doneEl.hidden = true;
     layout();
     if (resume) {
-      const saved = loadSave(index);
-      if (saved && !applySave(saved)) clearSave(); // unreadable or from an older version: start fresh
+      const saved = loadSave();
+      if (saved) { if (!applySave(saved)) clearSave(); } // unreadable or from an older version: start fresh
+      else if (mode === 'daily' && solvedDays().includes(which)) showFinished();
     }
+    updateHeader();
     updateProgress();
     lastSaveSig = saveSignature();
+  }
+
+  /** A solved daily: the finished picture over a yard in bloom. */
+  function showFinished() {
+    for (const c of state.carts) { c.state = 'gone'; c.done = true; c.filled = c.reserved = c.cap; }
+    state.yard.fill(null);
+    state.collected = state.total;
+    state.cartsFilled = state.carts.length;
+    state.complete = true;
+    state.dirty = false;
+    plantBloom('calm');
+    state.bloom.forEach((b) => { b.t = 9; });
+  }
+
+  // The scene's name under the title, in a shorter form if the screen is narrow.
+  function showSceneName() {
+    const el = $('sceneName'), name = state.title.toUpperCase();
+    const forms = state.mode === 'daily' ? [`DAILY · ${state.which}`]
+      : state.mode === 'practice' ? [`PRACTICE ${state.which} · ${TIERS[state.tier].name.toUpperCase()}`, `${TIERS[state.tier].name.toUpperCase()} ${state.which}`]
+      : [`SCENE ${state.scene + 1} · ${name}`, `${state.scene + 1} · ${name}`, `SCENE ${state.scene + 1}`];
+    for (const f of forms) { el.textContent = f; if (el.scrollWidth <= el.clientWidth) break; }
+  }
+  // The name, and the little gold frame that stays lit while the run is clean.
+  function updateHeader() {
+    showSceneName();
+    const el = $('cleanMark'), on = state.clean;
+    el.hidden = state.mode === 'daily';
+    el.classList.toggle('off', !on);
+    el.setAttribute('aria-label', on ? 'Clean run so far. Finish this way for a gold frame.' : 'No gold frame this time. Restart the scene for another go.');
+    el.title = on ? 'Clean run so far' : 'Not a clean run this time';
+  }
+  function spoilClean() {
+    if (!state.clean) return;
+    state.clean = false;
+    updateHeader();
   }
 
   // ---------- Layout ----------
@@ -913,32 +286,36 @@
   // That keeps the picture, track, carts, yard and sidings in proportion
   // instead of squeezing whatever is left over into the yard.
   const DESIGN_H = 780, DESIGN_MIN_W = 400;
+  let maxSharpness = 3; // device pixels per CSS pixel; lowered on a device that can't keep up
+  const FRAME_W = 11; // how wide the picture frame is
   function layout() {
     const cssW = stage.clientWidth, cssH = stage.clientHeight;
-    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    if (!cssW || !cssH) return;
+    const dpr = Math.min(maxSharpness, window.devicePixelRatio || 1);
     canvas.width = Math.round(cssW * dpr);
     canvas.height = Math.round(cssH * dpr);
     const scale = Math.min(1, cssH / DESIGN_H, cssW / DESIGN_MIN_W);
     const W = cssW / scale, H = cssH / scale;
     L.W = W; L.H = H; L.dpr = dpr; L.scale = scale;
 
-    const sidingH = 70;
     // Picture gets up to ~38% of the height, limited by width.
-    const cell = Math.min((W - 24) / COLS, (H * 0.38) / ROWS);
+    const cell = Math.min((W - 8 - 2 * FRAME_W) / COLS, (H * 0.38) / ROWS);
     L.cell = cell;
     L.picW = cell * COLS; L.picH = cell * ROWS;
-    L.frameX = Math.round((W - L.picW - 12) / 2); L.frameY = 2;
-    L.frameW = L.picW + 12; L.frameH = L.picH + 12;
-    L.picX = L.frameX + 6; L.picY = L.frameY + 6;
+    L.frameW = L.picW + 2 * FRAME_W; L.frameH = L.picH + 2 * FRAME_W;
+    L.frameX = Math.round((W - L.frameW) / 2); L.frameY = 4;
+    L.picX = L.frameX + FRAME_W; L.picY = L.frameY + FRAME_W;
 
     // Track and yard. Track carts use the yard's own cell size, so a cart is
     // exactly the same size on the track as in the yard. The lane height
     // depends on that size and the yard gets what's left, so settle the two
     // together over a few passes.
-    L.trackX0 = L.frameX - 2; L.trackX1 = L.frameX + L.frameW + 2;
+    L.trackX0 = L.frameX - 1; L.trackX1 = L.frameX + L.frameW + 1;
     L.trackLen = L.trackX1 - L.trackX0;
     L.tunW = 24;                                      // tunnel hood over each end of the lane
-    const yardBottom = H - sidingH - 10;
+    L.sidingH = 60;
+    L.sidingY = H - L.sidingH - 2;
+    const yardBottom = L.sidingY - 22;                // room for the SIDINGS label
     const placeLane = (gt) => {
       L.gt = gt;
       L.xOff = 1.5 * gt + 4;                          // so carts start and end inside a tunnel
@@ -946,47 +323,45 @@
       // a loop long enough for five of the longest carts end to end
       L.ringLen = Math.max(L.ringVisible * 1.25, TRACK_CAP * (3 * gt + 12));
       L.laneH = gt + 6;
-      L.trackY = L.frameY + L.frameH + 19 + L.laneH / 2; // centre line of the lane (room for the symbol key above)
-      L.pillY = L.trackY + L.laneH / 2 + 24;
-      return L.pillY + 22;                            // top of the yard
+      L.trackY = L.frameY + L.frameH + 17 + L.laneH / 2; // centre line of the lane (room for the symbol key above)
+      L.pillY = L.trackY + L.laneH / 2 + 26;
+      return L.pillY + 15;                            // top of the yard
     };
     const yardCell = (yardTop) =>
-      Math.max(18, Math.floor(Math.min((W - 40) / state.yardW, (yardBottom - yardTop - 16) / state.yardH, 50)));
+      Math.max(18, Math.floor(Math.min((L.frameW - 22) / state.yardW, (yardBottom - yardTop - 22) / state.yardH, 52)));
     let g = 34;
     for (let pass = 0; pass < 4; pass++) {
       const next = yardCell(placeLane(g));
       if (next === g) break;
       g = next;
     }
-    const yardTop = placeLane(g);
+    let yardTop = placeLane(g);
     g = Math.min(g, yardCell(yardTop));
-    L.gt = g;
+    yardTop = placeLane(g);
     L.g = g;
     L.yardW = g * state.yardW; L.yardH = g * state.yardH;
     L.yardX = Math.round((W - L.yardW) / 2);
-    L.yardY = Math.round(yardTop + Math.max(0, (yardBottom - yardTop - L.yardH) / 2));
+    L.yardY = Math.round(yardTop + (yardBottom - yardTop - L.yardH) / 2);
+    L.ground = { x: L.frameX + 1, y: yardTop, w: L.frameW - 2, h: yardBottom - yardTop };
 
-    // Sidings
-    L.sidingY = H - sidingH + 6;
-    L.sidingH = sidingH - 10;
     layoutSidings();
+    sprites.clear();
+    if (state.bloom.length) { const was = state.bloom; plantBloom(state.party || 'calm'); state.bloom.forEach((b, i) => { b.t = was[i].t; }); }
   }
   function layoutSidings() {
     const n = state.sidings.length;
-    const w = Math.min(3 * L.gt + 18, (L.W - 20 - (n - 1) * 8) / n);
+    const w = Math.min(3 * L.gt + 18, (L.frameW - (n - 1) * 8) / n);
     const total = n * w + (n - 1) * 8;
     L.sidingW = w;
     L.sidingX = (L.W - total) / 2;
+    layers = null;
   }
-  const sidingCenter = (i) => [L.sidingX + i * (L.sidingW + 8) + L.sidingW / 2, L.sidingY + L.sidingH / 2 - 4];
+  const sidingCenter = (i) => [L.sidingX + i * (L.sidingW + 8) + L.sidingW / 2, L.sidingY + L.sidingH / 2 - 5];
   const ringX = (ring) => L.trackX0 + 12 - L.xOff + ring;      // lane position -> x
   const entrance = () => [L.trackX0 - 6, L.trackY];
 
-  // Length of a cart as drawn on the track and sidings (yard shape, track scale).
-  const sideW = (c) => c.len * L.gt - 7;
-  const SIDE_H = 23, WHEEL_R = 4.6;
-  const CART_MOUTH = WHEEL_R * 1.15 + SIDE_H * 0.75; // wheels to where sand lands
-  const sidingScale = (c) => Math.min(1, (L.sidingW - 14) / (c.len * L.gt));
+  const sideW = (c) => c.len * L.gt - 7;                       // length of a cart on the track
+  const sidingScale = (c) => Math.min(1, (L.sidingW - 16) / (c.len * L.gt));
   // On the lane: riding, heading into a tunnel to park, or leaving full.
   const onRails = (c) => c.state === 'track' || c.state === 'departing' ||
     ((c.state === 'toSiding' || c.state === 'toYard') && c.anim && c.anim.phase === 'track');
@@ -1041,6 +416,7 @@
     if (state.rebuild && !state.rebuild.done) { finishRebuild(); return; } // tap skips the rebuild
     if (state.complete) return;
     const hit = hitTest(...pointerPos(e));
+    state.focus = null;
     if (!hit) {
       holdId = e.pointerId;
       try { canvas.setPointerCapture(e.pointerId); } catch { /* older browsers */ }
@@ -1060,8 +436,7 @@
   canvas.addEventListener('pointerleave', () => { state.hover = null; });
 
   function trackCount() {
-    return state.carts.filter((c) => ['exiting', 'rolling', 'flying', 'queued', 'track'].includes(c.state)
-      && !(c.state === 'flying' && c.anim.to !== 'track')).length;
+    return state.carts.filter((c) => ['exiting', 'rolling', 'queued', 'track'].includes(c.state)).length;
   }
 
   function tapYard(c) {
@@ -1076,6 +451,8 @@
       c.state = 'bump';
       c.anim = { t: 0, dist: steps + 0.22 };
       blocker.shake = 0.35;
+      spoilClean();
+      buzz('blocked');
       flashHint('THAT CART IS BLOCKED · FREE THE ONE IN FRONT FIRST');
       return;
     }
@@ -1086,6 +463,7 @@
     }
     for (const [cx, cy] of c.cells) state.yard[cy * state.yardW + cx] = null;
     if (state.hover === c) state.hover = null;
+    buzz('clear');
     const [sx, sy] = yardCenter(c);
     c.x = sx; c.y = sy;
     c.state = 'exiting';
@@ -1093,11 +471,14 @@
   }
 
   function tapTrack(c) {
+    buzz('undo');
     const i = state.sidings.indexOf(null);
     if (i < 0) { // sidings full: it goes back to its old yard spot (always free, path still clear)
       c.state = 'toYard';
       c.anim = { phase: 'track', boost: L.trackLen / LAP_SECONDS };
+      spoilClean();
       flashHint('SIDINGS FULL · CART SENT BACK TO THE YARD');
+      cartSentHome();
       return;
     }
     state.sidings[i] = c;
@@ -1111,18 +492,12 @@
     if (trackCount() >= TRACK_CAP) { flashHint('THE TRACK IS FULL'); return; }
     state.sidings[c.siding] = null;
     c.siding = -1;
+    buzz('clear');
     c.state = 'rolling';
     c.anim = { v: 40, dirX: c.x < L.W / 2 ? -1 : 1, s: sidingScale(c) };
   }
 
   // Arc a cart to a new spot. s0/s1 scale it on the way (sidings are
-  // smaller); morph cross-fades from the top view as it leaves the yard.
-  function flyTo(c, tx, ty, to, s0 = 1, s1 = 1, morph = false) {
-    const dur = clamp(Math.hypot(tx - c.x, ty - c.y) / 650, 0.42, 0.75);
-    c.anim = { t: 0, dur, x0: c.x, y0: c.y, tx, ty, to, s0, s1, morph };
-    c.state = 'flying';
-  }
-
   // ---------- Driving ----------
   const HEADINGS = [-Math.PI / 2, 0, Math.PI / 2, Math.PI]; // up, right, down, left
   const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -1237,14 +612,14 @@
           }
           c.x += Math.cos(a.heading) * d;
           c.y += Math.sin(a.heading) * d;
-          if (offScreen(c, c.len * L.g)) { c.state = 'queued'; c.anim = null; }
+          if (offScreen(c, c.len * L.g)) { joinQueue(c); c.anim = null; }
           break;
         }
         case 'rolling': {
           const a = c.anim;
           a.v = Math.min(520, a.v + 800 * dt);
           c.x += a.dirX * a.v * dt;
-          if (offScreen(c, 60)) { c.state = 'queued'; c.anim = null; }
+          if (offScreen(c, 60)) { joinQueue(c); c.anim = null; }
           break;
         }
         case 'toSiding': {
@@ -1283,24 +658,10 @@
           }
           break;
         }
-        case 'flying': {
-          const a = c.anim;
-          a.t += dt / a.dur;
-          const t = Math.min(1, a.t), e = ease(t);
-          c.x = lerp(a.x0, a.tx, e);
-          c.y = lerp(a.y0, a.ty, e) - Math.sin(Math.PI * t) * 30;
-          if (t >= 1 && a.to === 'yard') {
-            c.state = 'yard';
-            for (const [cx, cy] of c.cells) state.yard[cy * state.yardW + cx] = c;
-            break;
-          }
-          if (t >= 1) c.state = a.to === 'siding' ? 'siding' : 'queued';
-          if (t >= 1 && c.state === 'siding' && state.sidings[c.siding] !== c) c.state = 'queued';
-          break;
-        }
         case 'queued': {
           const [ex, ey] = entrance(); c.x = ex; c.y = ey;
-          if (entranceFree(c)) { c.state = 'track'; c.ring = 0; rumble(c.len); }
+          // first come, first served
+          if (!state.carts.some((o) => o.state === 'queued' && o.turn < c.turn) && entranceFree(c)) { c.state = 'track'; c.ring = 0; c.since = state.time; rumble(c.len); }
           break;
         }
         case 'track': {
@@ -1325,12 +686,6 @@
           if (offScreen(c, 80)) c.state = 'gone';
           break;
         }
-        case 'leaving': {
-          c.anim.t += dt / 0.8;
-          c.y -= 34 * dt; c.alpha = Math.max(0, 1 - c.anim.t);
-          if (c.anim.t >= 1) c.state = 'gone';
-          break;
-        }
       }
     }
 
@@ -1353,7 +708,7 @@
         c.filled++;
         c.settle = Math.min(1, c.settle + 0.05);
         state.collected++;
-        if (Math.random() < 0.035) {
+        if (effects && !calm() && Math.random() < 0.035) {
           state.fx.push({ kind: 'dust', x: tx, y: ty, vx: (Math.random() - 0.5) * 40, vy: -15 - Math.random() * 25,
             g: 60, life: 1, dur: 0.45 + Math.random() * 0.3, size: 0.8 + Math.random(), color: p.color });
         }
@@ -1362,29 +717,24 @@
       }
     }
 
-    // Sparkles, dust and confetti
+    // Sparkles, dust and the theme's pieces
     const fx = state.fx;
     for (let i = fx.length - 1; i >= 0; i--) {
       const f = fx[i];
+      if (f.delay > 0) { f.delay -= dt; continue; }
       f.life -= dt / f.dur;
       if (f.life <= 0) { fx[i] = fx[fx.length - 1]; fx.pop(); continue; }
       f.vy += f.g * dt;
       f.vx *= 1 - Math.min(1, dt * 1.5);
+      if (f.drag) { f.vy *= 1 - Math.min(1, dt * f.drag); f.x += Math.cos(f.sway + f.life * 9) * 14 * dt; } // flutters
       f.x += f.vx * dt; f.y += f.vy * dt;
       if (f.spin) f.rot += f.spin * dt;
     }
+    for (const b of state.bloom) b.t += dt;
+    for (const r of state.waves) r.t += dt;
+    if (state.gold >= 0) state.gold += dt;
 
-    if (!state.complete && state.collected >= state.total) {
-      state.complete = true;
-      clearSave();
-      store.set('sandfall.scene', state.scene + 1); // reopening goes on to the next scene
-      const done = new Set(store.get('sandfall.completed', []));
-      done.add(state.scene);
-      store.set('sandfall.completed', [...done]);
-      store.set('sandfall.unlocked', Math.max(store.get('sandfall.unlocked', 0), state.scene + 1));
-      endTutorial(false);
-      startRebuild();
-    }
+    if (!state.complete && state.collected >= state.total) finishScene();
     const rebuildPour = stepRebuild(dt);
 
     if (arrivals) updateProgress();
@@ -1392,6 +742,9 @@
     checkStuck(dt);
     setHint();
   }
+
+  let turns = 0;
+  function joinQueue(c) { c.state = 'queued'; c.turn = ++turns; }
 
   // Room to roll out of the left tunnel: clear of carts ahead, and of carts
   // coming round the hidden part of the loop, by their actual lengths.
@@ -1458,6 +811,8 @@
   }
 
   function sparkle(x, y, role, n) {
+    if (!effects || calm()) return;
+    for (let i = 0; i < 5; i++) pushPiece(x + (Math.random() - 0.5) * 30, y, (Math.random() - 0.5) * 90, -60 - Math.random() * 50, 5 + Math.random() * 3, 1.1 + Math.random() * 0.5);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + Math.random() * 0.4, sp = 40 + Math.random() * 50;
       state.fx.push({ kind: 'spark', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 20, g: 40,
@@ -1466,13 +821,51 @@
     }
   }
 
-  // ---------- Scene complete: the picture rebuilds itself ----------
-  // When the last cart fills, sand rains back into the empty frame and
-  // settles into the finished picture, bottom rows first, before the Scene
-  // Complete card appears. Tapping skips to the end. It all happens in the
-  // 180x120 pixel buffer (one pass over the grains a frame), so it's cheap
-  // on phones.
+  // ---------- Scene complete ----------
+  // When the last cart fills, sand rains back into the empty frame and settles
+  // into the finished picture, bottom rows first, while the empty yard below
+  // comes into bloom in the theme's own shapes. Then a wash of light, a
+  // shower of pieces, and the result card. Tapping skips ahead. The picture is
+  // rebuilt in the 180x120 pixel buffer (one pass over the grains a frame), so
+  // it's cheap on phones.
+  //
+  // A clean run gets a gold frame and more of everything; three in a row and
+  // beyond get a second wave. Reduce Motion fades the picture in instead and
+  // skips the rest. With Ambient effects off there are no flying pieces.
   const REBUILD_SECONDS = 2.8, REBUILD_FALL = 0.32, REBUILD_DROP = 22; // fall time (s) and distance (grains)
+  const PARTY = {
+    calm:    { bloom: 16, pieces: 60, waves: 1, wait: 1000 },
+    perfect: { bloom: 24, pieces: 95, waves: 1, wait: 1700 },
+    streak:  { bloom: 32, pieces: 85, waves: 2, wait: 2100 },
+  };
+  let doneTimer = 0;
+
+  /** The last grain is in. Everything is settled here, so closing the app during the rebuild loses nothing. */
+  function finishScene() {
+    state.complete = true;
+    clearSave();
+    let streak = 0;
+    if (state.mode === 'daily') {
+      store.set('sandfall.daily.completed', Kit.completedDates([...solvedDays(), state.which]));
+    } else {
+      state.result = Runs.finishRun(bank(), state.clean, state.bonus);
+      store.set(bankKey(), state.result.next);
+      streak = state.result.next.streak;
+    }
+    if (state.mode === 'practice') store.set(practiceKey(state.tier), state.which + 1);
+    if (state.mode === 'journey') {
+      store.set('sandfall.scene', state.scene + 1); // reopening goes on to the next scene
+      const done = new Set(store.get('sandfall.completed', []));
+      done.add(state.scene);
+      store.set('sandfall.completed', [...done]);
+      store.set('sandfall.unlocked', Math.max(store.get('sandfall.unlocked', 0), state.scene + 1));
+      if (state.clean) store.set('sandfall.gold', [...new Set([...goldScenes(), state.scene])]);
+    }
+    state.party = Runs.tierOf(!!state.result && state.clean, streak);
+    endTutorial(false);
+    startRebuild();
+  }
+
   function startRebuild() {
     const arrive = new Float32Array(COLS * ROWS);
     const wave = Math.random() * Math.PI * 2;
@@ -1486,7 +879,8 @@
       }
     }
     state.rebuild = { t: 0, arrive, done: false };
-    state.hover = null;
+    state.hover = state.focus = null;
+    plantBloom(state.party);
   }
   function finishRebuild() {
     const rb = state.rebuild;
@@ -1495,22 +889,28 @@
     rb.t = REBUILD_SECONDS;
     paintRebuild();
     celebrate();
-    setTimeout(showComplete, 650);
+    buzz(state.party === 'calm' ? 'complete' : state.party);
+    doneTimer = setTimeout(showComplete, calm() ? 500 : PARTY[state.party].wait);
   }
   // Returns a pour rate for the sand sound while it runs.
   function stepRebuild(dt) {
     const rb = state.rebuild;
     if (!rb || rb.done) return 0;
-    rb.t += dt;
+    rb.t += calm() ? dt * 2.5 : dt;
     if (rb.t >= REBUILD_SECONDS) { finishRebuild(); return 0; }
     paintRebuild();
     const e = Math.sin(Math.PI * Math.min(1, rb.t / REBUILD_SECONDS));
     return 9 * e * (dt / (1 / 60)); // about as loud as a cart filling
   }
   function paintRebuild() {
-    const { t, arrive } = state.rebuild;
+    const { t, arrive, done } = state.rebuild;
     const tv = state.target, rgb = state.rgb32, gl = state.glint32;
     picPx.fill(0);
+    if (calm() || done) { // the finished picture (drawPicture fades it in)
+      for (let i = 0; i < tv.length; i++) picPx[i] = rgb[tv[i] - 1];
+      picDirty = true;
+      return;
+    }
     for (let i = 0; i < tv.length; i++) {
       const a = arrive[i];
       if (t >= a) { if (!picPx[i]) picPx[i] = rgb[tv[i] - 1]; continue; }
@@ -1523,31 +923,68 @@
     picDirty = true;
   }
 
-  // Grains of every color rain down over the board.
-  function celebrate() {
-    for (let i = 0; i < 160; i++) {
-      const role = (Math.random() * 6) | 0;
-      state.fx.push({ kind: 'confetti', x: Math.random() * L.W, y: -10 - Math.random() * L.H * 0.4,
-        vx: (Math.random() - 0.5) * 30, vy: 40 + Math.random() * 60, g: 50,
-        life: 1, dur: 2.6 + Math.random() * 1.4, size: 3 + Math.random() * 3,
-        rot: Math.random() * 6, spin: (Math.random() - 0.5) * 8, color: state.hex[role] });
+  // Things spring up across the empty yard as the picture fills above it,
+  // scattered evenly and in this scene's own colors.
+  function plantBloom(tier) {
+    const { x, y, w, h } = L.ground, n = PARTY[tier].bloom, rnd = mulberry32(Math.round(state.sun.x * 1e6));
+    const cols = Math.max(3, Math.round(Math.sqrt(n * w / h))), rows = Math.ceil(n / cols);
+    const cw = (w - 24) / cols, ch = (h - 22) / rows, spots = [];
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const s = Math.min(58, Math.max(26, Math.min(cw, ch) * (0.72 + rnd() * 0.34)));
+      const px = x + 12 + (c + 0.5 + (r % 2 ? 0.22 : -0.22) + (rnd() - 0.5) * 0.34) * cw, py = y + 11 + (r + 0.5 + (rnd() - 0.5) * 0.34) * ch;
+      spots.push({
+        x: clamp(px, x + s * 0.55, x + w - s * 0.55), y: clamp(py, y + s * 0.5, y + h - s * 0.5), s, kind: (rnd() * 6) | 0, role: (rnd() * 6) | 0,
+        a: (rnd() - 0.5) * 0.7, t: calm() ? 9 : -(0.5 + (1 - r / rows) * 1.1 + rnd() * 1),
+      });
     }
+    state.bloom = spots;
+  }
+
+  // A shower of the theme's pieces lifts off the picture and drifts down.
+  function celebrate() {
+    for (const b of state.bloom) b.t = Math.max(b.t, -Math.random() * 0.3);
+    if (state.party !== 'calm') state.gold = calm() ? 9 : 0;
+    if (calm()) return;
+    const p = PARTY[state.party];
+    for (let i = 0; i < p.waves; i++) state.waves.push({ t: -i * 0.5 });
+    if (!effects) return;
+    for (let wave = 0; wave < p.waves; wave++) {
+      for (let i = 0; i < p.pieces; i++) {
+        const side = Math.random() * 2 - 1;
+        pushPiece(L.W / 2 + side * L.frameW * 0.5, L.frameY + L.frameH * (0.15 + Math.random() * 0.8), side * 70 + (Math.random() - 0.5) * 60, -70 - Math.random() * 130,
+          6 + Math.random() * 6, 2.6 + Math.random() * 1.6, wave * 0.6 + Math.random() * 0.35);
+      }
+    }
+  }
+  // One theme piece that flutters down.
+  function pushPiece(x, y, vx, vy, size, dur, delay = 0) {
+    const p = Looks.PIECES[look.id];
+    const colors = (T.dark ? p.dark : p.light).length ? (T.dark ? p.dark : p.light) : state.hex;
+    state.fx.push({ kind: 'piece', shape: p.shapes[(Math.random() * p.shapes.length) | 0], color: colors[(Math.random() * colors.length) | 0],
+      x, y, vx, vy, g: p.fall * 2, drag: 1.1, sway: Math.random() * 6, life: 1, dur, delay, size, rot: Math.random() * 6, spin: (Math.random() - 0.5) * 5 });
   }
 
   // If the track is full, every siding is taken, and nothing on the track
   // can collect, open a new siding so the player is never stuck.
-  let stuckTimer = 0;
+  // The same goes for a puzzle that only shuffles: eight carts sent home with
+  // next to no sand collected in between.
+  let stuckTimer = 0, sentHome = 0, sandThen = 0;
+  function openSiding() {
+    state.sidings.push(null);
+    layoutSidings();
+    stuckTimer = sentHome = 0;
+    flashHint('A NEW SIDING OPENED');
+  }
+  function cartSentHome() {
+    if (Math.abs(state.collected - sandThen) > 200) { sentHome = 0; sandThen = state.collected; }
+    if (++sentHome >= 8 && state.sidings.length < MAX_SIDINGS) openSiding();
+  }
   function checkStuck(dt) {
     const onTrack = state.carts.filter((c) => c.state === 'track');
     const stuck = onTrack.length >= TRACK_CAP && !state.sidings.includes(null) &&
       !onTrack.some((c) => c.reserved < c.cap && roleExposed(c.role));
     stuckTimer = stuck ? stuckTimer + dt : 0;
-    if (stuckTimer > 2.5 && state.sidings.length < MAX_SIDINGS) {
-      state.sidings.push(null);
-      layoutSidings();
-      stuckTimer = 0;
-      flashHint('A NEW SIDING OPENED');
-    }
+    if (stuckTimer > 2.5 && state.sidings.length < MAX_SIDINGS) openSiding();
   }
 
   // ---------- Hints & progress ----------
@@ -1558,6 +995,12 @@
     hintEl.classList.add('flash');
   }
   function setHint() {
+    if (state.complete) {
+      const t = state.rebuild && !state.rebuild.done ? 'THE SAND FINDS ITS WAY HOME · TAP TO SKIP' : '';
+      hintEl.classList.remove('flash');
+      if (hintEl.textContent !== t) hintEl.textContent = t;
+      return;
+    }
     if (performance.now() < hintFlashUntil) return;
     if (tut.step >= 0) { hintEl.classList.remove('flash'); if (hintEl.textContent) hintEl.textContent = ''; return; }
     hintEl.classList.remove('flash');
@@ -1584,15 +1027,85 @@
     pctEl.textContent = `${pct}%`;
   }
 
+  // ---------- Ready-made drawings ----------
+  // Everything with texture is drawn once into a hidden canvas and then just
+  // copied each frame, so phones keep up: the sand simulation needs the time.
+  //  - layers: the whole board without carts, the glass, the tunnel hoods and
+  //    the gold frame. Thrown away on a new size, theme, scene or siding.
+  //  - sprites: carts, yard flowers and flying pieces, made when first needed.
+  let layers = null;
+  const sprites = new Map();
+  function layer(x, y, w, h, paint) {
+    const k = L.dpr * L.scale, c = newCanvas(w * k, h * k), g = c.getContext('2d');
+    g.setTransform(k, 0, 0, k, -x * k, -y * k);
+    paint(g);
+    return { c, x, y, w: c.width / k, h: c.height / k };
+  }
+  const put = (l) => ctx.drawImage(l.c, l.x, l.y, l.w, l.h);
+  function buildLayers() {
+    const { frameX: fx, frameY: fy, frameW: fw, frameH: fh, ground: G } = L, off = (L.gt - 6.5) / 2 - 0.5;
+    const hoodH = L.laneH + 12, hoods = [[L.trackX0 - 3, 1], [L.trackX1 + 3 - L.tunW, -1]];
+    layers = {
+      board: layer(0, 0, L.W, L.H, (g) => {
+        Looks.drawFrame(g, fx, fy, fw, fh, FRAME_W, T);
+        Looks.drawLane(g, L.trackX0, L.trackY, L.trackLen, L.laneH, off, T);
+        Looks.drawYard(g, G.x, G.y, G.w, G.h, T, { x: L.yardX, y: L.yardY, g: L.g, cols: state.yardW, rows: state.yardH }, 5 + state.yardH);
+        state.sidings.forEach((_, i) => Looks.drawSiding(g, L.sidingX + i * (L.sidingW + 8), L.sidingY, L.sidingW, L.sidingH, off * sidingScale({ len: 3 }), T, i));
+      }),
+      glass: layer(L.picX, L.picY, L.picW, L.picH, (g) => { g.translate(L.picX, L.picY); Looks.drawGlass(g, L.picW, L.picH, T, state.sun); }),
+      hoods: hoods.map(([x, side]) => layer(x - 10, L.trackY - hoodH / 2 - 10, L.tunW + 20, hoodH + 22, (g) => Looks.drawHood(g, x, L.trackY - hoodH / 2, L.tunW, hoodH, side, T))),
+      gold: layer(fx - 12, Math.max(0, fy - 12), fw + 24, fh + 24, (g) => Looks.drawGold(g, fx, fy, fw, fh, FRAME_W, look.id === 'cabin')),
+      relief: reliefLayer(),
+      sand: newCanvas(L.picW * L.dpr * L.scale, L.picH * L.dpr * L.scale),
+    };
+    picDirty = true;
+  }
+  // Sand has tooth: every grain carries a small light and a small dark fleck,
+  // each in its own spot, so there is texture but never a visible grid.
+  function reliefLayer() {
+    const k = L.dpr * L.scale, c = newCanvas(L.picW * k, L.picH * k), g = c.getContext('2d'), s = c.width / COLS, r = mulberry32(3);
+    const cols = 60, rows = 60, block = newCanvas(cols * s, rows * s), b = block.getContext('2d'), d = Math.max(1, s * 0.55);
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      const px = (x + r() * 0.5) * s, py = (y + r() * 0.5) * s;
+      b.fillStyle = `rgba(60,34,10,${(r() * 0.16).toFixed(2)})`; b.fillRect(px + d * 0.5, py + d * 0.5, d, d);
+      b.fillStyle = `rgba(255,252,240,${(r() * 0.22).toFixed(2)})`; b.fillRect(px, py, d, d);
+    }
+    for (let y = 0; y * rows < ROWS; y++) for (let x = 0; x * cols < COLS; x++) g.drawImage(block, x * cols * s, y * rows * s);
+    return c;
+  }
+  // A small picture centred on 0,0 and `half` design units to each side.
+  function sprite(key, half, paint) {
+    let s = sprites.get(key);
+    if (!s) { s = layer(-half[0], -half[1], half[0] * 2, half[1] * 2, paint); sprites.set(key, s); }
+    return s;
+  }
+  function cartSprite(role, len, dir) {
+    const { w, h } = Looks.cartBox(len, dir, L.g);
+    return sprite(`cart${role}${len}${dir}${state.symbols}`, [w / 2 + 16, h / 2 + 16], (g) => Looks.drawCart(g, state.hex[role], len, dir, L.g, T, state.symbols));
+  }
+  function bloomSprite(b) {
+    return sprite(`bloom${b.kind}${b.role}`, [38, 38], (g) => Looks.drawBloom(g, b.kind, 50, state.hex[b.role], T));
+  }
+  function pieceSprite(shape, color) {
+    return sprite(`piece${shape}${color}`, [18, 18], (g) => {
+      if (Looks.PIECES[look.id].glow) { g.shadowColor = color; g.shadowBlur = 9; }
+      Looks.drawPiece(g, shape, 11, color);
+    });
+  }
+
   // ---------- Drawing ----------
   function draw() {
+    if (!L.W) return;
+    if (!layers) buildLayers();
     const k = L.dpr * L.scale;
     ctx.setTransform(k, 0, 0, k, 0, 0);
     ctx.clearRect(0, 0, L.W, L.H);
+    put(layers.board);
+    drawMotes();
     drawPicture();
-    if (state.symbols) drawBottomKey();
-    drawTrack();
-    drawYard();
+    if (state.symbols && !state.complete) drawBottomKey();
+    drawBloomYard();
+    drawYardCarts();
     drawSidings();
     // Carts in motion and on the track
     ctx.save();
@@ -1600,8 +1113,8 @@
     for (const c of state.carts) if (onRails(c)) drawRideCart(c, c.x, c.y, 1, true);
     ctx.restore();
     drawTunnels();
+    drawPill();
     for (const c of state.carts) {
-      if (c.state === 'flying') drawFlying(c);
       if (c.state === 'exiting') drawTopCartHeading(c, c.x, c.y, c.anim.heading);
       if (c.state === 'rolling') drawRideCart(c, c.x, c.y, c.anim.s, false, c.anim.dirX < 0 ? 3 : 1);
       if (c.state === 'rollaway') drawRideCart(c, c.x, c.y, c.anim.s, false);
@@ -1618,60 +1131,68 @@
       const s = p.size;
       ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s * (1 + p.t * 1.4));
     }
+    drawWaves();
     drawFx();
-    drawCoachHighlight();
+    drawHighlights();
   }
 
   function drawPicture() {
-    // Frame
+    const { picX: x, picY: y, picW: w, picH: h } = L;
+    if (picDirty) {
+      picCtx.putImageData(picImg, 0, 0);
+      const sg = layers.sand.getContext('2d'), sw = layers.sand.width, sh = layers.sand.height;
+      sg.globalCompositeOperation = 'source-over';
+      sg.clearRect(0, 0, sw, sh);
+      sg.imageSmoothingEnabled = false;
+      sg.drawImage(pic, 0, 0, sw, sh);
+      sg.globalCompositeOperation = 'source-atop';
+      sg.drawImage(layers.relief, 0, 0);
+      const dg = shade.getContext('2d');
+      dg.globalCompositeOperation = 'copy';
+      dg.drawImage(pic, 0, 0);
+      dg.globalCompositeOperation = 'source-in';
+      dg.fillStyle = `rgb(${T.vignette})`;
+      dg.fillRect(0, 0, COLS, ROWS);
+      picDirty = false;
+    }
     ctx.save();
-    ctx.shadowColor = T.frameShadow; ctx.shadowBlur = 26; ctx.shadowOffsetY = 9;
-    roundRect(L.frameX, L.frameY, L.frameW, L.frameH, 16);
-    ctx.fillStyle = T.frame; ctx.fill();
-    ctx.restore();
-    roundRect(L.frameX + 0.5, L.frameY + 0.5, L.frameW - 1, L.frameH - 1, 16);
-    ctx.strokeStyle = T.line; ctx.lineWidth = 1; ctx.stroke();
-
-    ctx.save();
-    roundRect(L.picX, L.picY, L.picW, L.picH, 10);
+    roundRect(x, y, w, h, 8);
     ctx.clip();
-    ctx.fillStyle = T.picBg;
-    ctx.fillRect(L.picX, L.picY, L.picW, L.picH);
+    const back = ctx.createLinearGradient(0, y, 0, y + h);
+    back.addColorStop(0, T.back[0]); back.addColorStop(1, T.back[1]);
+    ctx.fillStyle = back;
+    ctx.fillRect(x, y, w, h);
     // A faint memory of the original picture shows where sand has gone.
     ctx.imageSmoothingEnabled = false;
-    ctx.globalAlpha = 0.1;
-    ctx.drawImage(ghost, L.picX, L.picY, L.picW, L.picH);
-    ctx.globalAlpha = 1;
-
-    if (picDirty) { picCtx.putImageData(picImg, 0, 0); picDirty = false; }
-    ctx.drawImage(pic, L.picX, L.picY, L.picW, L.picH);
+    ctx.globalAlpha = T.dark || look.id === 'neon' ? 0.15 : 0.12;
+    ctx.drawImage(ghost, x, y, w, h);
     ctx.imageSmoothingEnabled = true;
-
-    // Warm light from the sun, and a soft vignette.
-    const sx = L.picX + state.sun.x * L.picW, sy = L.picY + state.sun.y * L.picH;
-    const glow = ctx.createRadialGradient(sx, sy, 0, sx, sy, L.picW * 0.8);
-    glow.addColorStop(0, `rgba(${T.glow},${T.glowA})`);
-    glow.addColorStop(0.5, `rgba(${T.glow},${T.glowA * 0.27})`);
-    glow.addColorStop(1, `rgba(${T.glow},0)`);
-    ctx.fillStyle = glow;
-    ctx.fillRect(L.picX, L.picY, L.picW, L.picH);
-    const cx = L.picX + L.picW / 2, cy = L.picY + L.picH / 2;
-    const vig = ctx.createRadialGradient(cx, cy, L.picH * 0.35, cx, cy, L.picW * 0.72);
-    vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, T.vignette);
-    ctx.fillStyle = vig;
-    ctx.fillRect(L.picX, L.picY, L.picW, L.picH);
-    // inner shadow along the top edge, like glass set into the frame
-    const top = ctx.createLinearGradient(0, L.picY, 0, L.picY + 8);
-    top.addColorStop(0, T.glass);
-    top.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = top;
-    ctx.fillRect(L.picX, L.picY, L.picW, 8);
+    const fade = state.rebuild && calm() ? ease(clamp(state.rebuild.t / REBUILD_SECONDS, 0, 1)) : 1;
+    // the sand stands a little proud of the back panel, so it casts a shadow
+    ctx.globalAlpha = 0.3 * fade;
+    ctx.drawImage(shade, x + 1.6, y + 2.4, w, h);
+    ctx.globalAlpha = fade;
+    ctx.drawImage(layers.sand, x, y, w, h);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(layers.glass.c, x, y, w, h);
     ctx.restore();
+    if (state.gold >= 0) drawGoldFrame();
+  }
+  // The gold frame fades in, then a glint runs once around it.
+  function drawGoldFrame() {
+    const t = state.gold, a = ease(clamp(t / 0.9, 0, 1));
+    ctx.globalAlpha = a; put(layers.gold); ctx.globalAlpha = 1;
+    const k = (t - 0.5) / 1.5;
+    if (k <= 0 || k >= 1) return;
+    const { frameX: fx, frameY: fy, frameW: w, frameH: h } = L, m = FRAME_W / 2;
+    let d = ease(k) * 2 * (w + h), x, y;
+    if (d < w) [x, y] = [fx + d, fy + m]; else if ((d -= w) < h) [x, y] = [fx + w - m, fy + d];
+    else if ((d -= h) < w) [x, y] = [fx + w - d, fy + h - m]; else [x, y] = [fx + m, fy + h - (d - w)];
+    const gr = ctx.createRadialGradient(x, y, 0, x, y, 34);
+    gr.addColorStop(0, 'rgba(255,252,230,0.95)'); gr.addColorStop(0.3, 'rgba(255,236,170,0.5)'); gr.addColorStop(1, 'rgba(255,220,120,0)');
+    ctx.fillStyle = gr; ctx.fillRect(x - 34, y - 34, 68, 68);
   }
 
-  // The lane seen from above: a bed, sleepers across it and two rails that
-  // line up with the cart wheels.
   // Which colors sit along the bottom edge of the picture, as symbols just
   // below it: the bottom row in groups of 8 grains, by majority, with one
   // symbol per run of the same color.
@@ -1689,56 +1210,41 @@
       }
       groups.push(bestN >= 3 ? best : -1);
     }
-    const y = L.frameY + L.frameH + 9.5;
+    const y = L.frameY + L.frameH + 5;
     for (let i = 0; i < groups.length;) {
       let k = i;
       while (k + 1 < groups.length && groups[k + 1] === groups[i]) k++;
-      if (groups[i] >= 0) symbolBadge(groups[i], L.picX + ((i + k + 1) / 2) * GROUP * L.cell, y, 6.2);
+      if (groups[i] >= 0) symbolBadge(groups[i], L.picX + ((i + k + 1) / 2) * GROUP * L.cell, y, 6.6);
       i = k + 1;
     }
   }
 
-  function drawTrack() {
-    const y = L.trackY, hh = L.laneH / 2;
-    roundRect(L.trackX0, y - hh, L.trackLen, L.laneH, 7);
-    const bed = ctx.createLinearGradient(0, y - hh, 0, y + hh);
-    bed.addColorStop(0, T.bed0); bed.addColorStop(1, T.bed1);
-    ctx.fillStyle = bed; ctx.fill();
-    ctx.fillStyle = T.sleeper;
-    for (let x = L.trackX0 + 12; x < L.trackX1 - 10; x += 10) {
-      roundRect(x - 1.5, y - hh + 3, 3, L.laneH - 6, 1); ctx.fill();
-    }
-    const rOff = (L.gt - 7) / 2 + 0.5;
-    ctx.lineCap = 'round';
-    for (const sgn of [-1, 1]) {
-      ctx.strokeStyle = T.rail; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.moveTo(L.trackX0 + 6, y + sgn * rOff); ctx.lineTo(L.trackX1 - 6, y + sgn * rOff); ctx.stroke();
-      ctx.strokeStyle = T.railHi; ctx.lineWidth = 0.6;
-      ctx.beginPath(); ctx.moveTo(L.trackX0 + 6, y + sgn * rOff - 0.6); ctx.lineTo(L.trackX1 - 6, y + sgn * rOff - 0.6); ctx.stroke();
-    }
-    ctx.lineCap = 'butt';
-    // Capacity pill, one dot per slot
-    const n = trackCount();
+  // Labels on the board grow on small screens, where the board itself shrinks.
+  const labelSize = (px) => Math.round(px * Math.max(largeText ? 1.2 : 1, Math.min(1.35, 11 / (px * L.scale))) * 10) / 10;
+
+  // How many carts are on the track: one dot per slot.
+  function drawPill() {
+    const n = state.complete ? 0 : trackCount();
     const txt = `${n} / ${TRACK_CAP}`;
-    ctx.font = `700 12px ${FONT}`;
-    const tw = ctx.measureText(txt).width;
-    const w = tw + 22 + TRACK_CAP * 7 + 4;
+    ctx.font = `700 ${labelSize(14)}px ${FONT}`;
+    const tw = ctx.measureText(txt).width, dot = 8;
+    const w = tw + 24 + TRACK_CAP * dot + 4, hh = labelSize(14) * 0.72;
     const px = L.W / 2 - w / 2;
-    roundRect(px, L.pillY - 9, w, 18, 9);
+    roundRect(px, L.pillY - hh, w, hh * 2, hh);
     ctx.fillStyle = n >= TRACK_CAP ? T.pillFull : T.pill; ctx.fill();
     ctx.strokeStyle = T.line; ctx.lineWidth = 1; ctx.stroke();
     for (let i = 0; i < TRACK_CAP; i++) {
-      ctx.beginPath(); ctx.arc(px + 12 + i * 7, L.pillY, 2.3, 0, Math.PI * 2);
+      ctx.beginPath(); ctx.arc(px + 13 + i * dot, L.pillY, 2.7, 0, Math.PI * 2);
       ctx.fillStyle = i < n ? T.dotOn : T.dotOff; ctx.fill();
     }
     ctx.fillStyle = T.pillText; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.fillText(txt, px + 12 + TRACK_CAP * 7 + 4, L.pillY + 1);
+    ctx.fillText(txt, px + 13 + TRACK_CAP * dot + 3, L.pillY + 1);
     // while fast-forwarding, a small double arrow beside the pill
     const ff = clamp((state.timeScale - 1) / (3 - 1), 0, 1);
     if (ff > 0.05) {
       ctx.save();
       ctx.globalAlpha = ff;
-      ctx.fillStyle = T.dotOn;
+      ctx.fillStyle = T.label;
       const fx = px + w + 8, fy = L.pillY;
       for (const o of [0, 7]) {
         ctx.beginPath(); ctx.moveTo(fx + o, fy - 5); ctx.lineTo(fx + o + 7, fy); ctx.lineTo(fx + o, fy + 5); ctx.closePath(); ctx.fill();
@@ -1747,62 +1253,34 @@
     }
   }
 
-  // A clean rounded portal over each end of the lane, with a dark opening
-  // on the side facing the track.
+  // The hoods over each end of the lane, and a count of carts waiting to roll
+  // out of the left one.
   function drawTunnels() {
-    const hh = L.laneH / 2 + 6, w = L.tunW;
-    for (const [x0, side] of [[L.trackX0 - 4, 1], [L.trackX1 + 4 - w, -1]]) {
-      ctx.save();
-      ctx.shadowColor = shadowOf(0.16); ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
-      roundRect(x0, L.trackY - hh, w, hh * 2, 9);
-      const g = ctx.createLinearGradient(0, L.trackY - hh, 0, L.trackY + hh);
-      g.addColorStop(0, T.tunnel0); g.addColorStop(1, T.tunnel1);
-      ctx.fillStyle = g; ctx.fill();
-      ctx.restore();
-      roundRect(x0 + 0.5, L.trackY - hh + 0.5, w - 1, hh * 2 - 1, 8.5);
-      ctx.strokeStyle = T.tunnelEdge; ctx.lineWidth = 1; ctx.stroke();
-      const mw = 9, mx = side > 0 ? x0 + w - mw - 3 : x0 + 3;
-      roundRect(mx, L.trackY - L.laneH / 2 + 1, mw, L.laneH - 2, 4);
-      const m = ctx.createLinearGradient(side > 0 ? mx : mx + mw, 0, side > 0 ? mx + mw : mx, 0);
-      m.addColorStop(0, `rgba(${T.mouth},0.55)`); m.addColorStop(1, `rgba(${T.mouth},0.1)`);
-      ctx.fillStyle = m; ctx.fill();
-    }
-    // Carts waiting to roll out of the left tunnel
+    for (const h of layers.hoods) put(h);
     const waiting = state.carts.filter((c) => c.state === 'queued');
     if (waiting.length) {
-      const bx = L.trackX0 + 8, by = L.trackY - L.laneH / 2 - 16;
-      ctx.beginPath(); ctx.arc(bx, by, 8, 0, Math.PI * 2);
-      ctx.fillStyle = state.hex[waiting[0].role]; ctx.fill();
+      const bx = L.trackX0 + 10, by = L.trackY - L.laneH / 2 - 9, hex = state.hex[waiting[0].role];
+      ctx.beginPath(); ctx.arc(bx, by, 9, 0, Math.PI * 2);
+      ctx.fillStyle = hex; ctx.fill();
       ctx.strokeStyle = T.pill; ctx.lineWidth = 2; ctx.stroke();
-      ctx.font = `700 11px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = luminance(state.hex[waiting[0].role]) > 0.6 ? '#4b4741' : '#fffdf9';
+      ctx.font = `700 13px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = luminance(hex) > 0.55 ? '#33302b' : '#fffdf9';
       ctx.fillText(String(waiting.length), bx, by + 0.5);
     }
   }
 
-  function drawYard() {
-    roundRect(L.yardX - 8, L.yardY - 8, L.yardW + 16, L.yardH + 16, 16);
-    ctx.fillStyle = T.yard; ctx.fill();
-    ctx.strokeStyle = T.yardEdge; ctx.lineWidth = 1; ctx.stroke();
-    ctx.fillStyle = T.yardDot;
-    for (let y = 1; y < state.yardH; y++) {
-      for (let x = 1; x < state.yardW; x++) {
-        ctx.beginPath(); ctx.arc(L.yardX + x * L.g, L.yardY + y * L.g, 1.2, 0, Math.PI * 2); ctx.fill();
-      }
-    }
+  function drawYardCarts() {
     for (const c of state.carts) {
       if (c.state === 'yard') {
         const [x, y] = yardCenter(c);
-        const p = clamp((state.time - c.intro) / 0.45, 0, 1);
+        const p = calm() ? 1 : clamp((state.time - c.intro) / 0.45, 0, 1);
         if (p <= 0) continue;
         const s = c.shake > 0 ? Math.sin(c.shake * 60) * 2.5 * (c.shake / 0.35) : 0;
         if (p < 1) {
           // drop in with a little overshoot
-          const k = easeOutBack(p);
           ctx.save();
           ctx.globalAlpha = Math.min(1, p * 2.5);
-          ctx.translate(x, y - (1 - p) * 10); ctx.scale(k, k); ctx.translate(-x, -y);
-          drawTopCart(c, x, y);
+          drawTopCart(c, x, y - (1 - p) * 10, false, easeOutBack(p));
           ctx.restore();
           continue;
         }
@@ -1815,286 +1293,134 @@
     }
   }
 
-  // Cart from above: wheels at the corners, a lit body, a recessed bin and
-  // a bold arrow showing which way it rolls.
   // Top view at any heading: draw it at the nearest of the four directions,
   // then rotate by what's left over (used while a cart turns).
   function drawTopCartHeading(c, cx, cy, heading) {
     const k = ((Math.round(heading / (Math.PI / 2)) % 4) + 4) % 4; // 0 right, 1 down, 2 left, 3 up
     const dir = [1, 2, 3, 0][k];
     const rest = angleDiff(heading, HEADINGS[dir]);
-    const proxy = Object.create(c);
-    proxy.dir = dir;
     ctx.save();
     ctx.translate(cx, cy); ctx.rotate(rest);
-    drawTopCart(proxy, 0, 0);
+    drawTopCart(c, 0, 0, false, 1, dir);
     ctx.restore();
   }
 
-  // The same cart riding the lane or parked on a siding: yard shape at track
-  // scale, heading right (or `dir`), with its fill shown underneath.
+  // The same cart riding the lane or parked on a siding: heading right (or
+  // `dir`), with its fill shown underneath.
   function drawRideCart(c, x, y, s = 1, label = true, dir = 1) {
-    const proxy = Object.create(c);
-    proxy.dir = dir;
-    drawTopCart(proxy, x, y, false, L.gt * s);
-    if (label && !c.done) {
-      ctx.font = `700 ${Math.round(10 * Math.max(0.85, s))}px ${FONT}`;
+    drawTopCart(c, x, y, false, s, dir);
+    if (label && !c.done && (c.state !== 'track' || (x > L.trackX0 + 26 && x < L.trackX1 - 26))) {
+      ctx.font = `700 ${labelSize(13)}px ${FONT}`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = T.pillText;
-      ctx.fillText(`${Math.floor(Math.min(1, c.filled / c.cap) * 100)}%`, x, y + (L.gt * s) / 2 + 10);
+      ctx.fillStyle = c.state === 'track' ? T.label : T.slabText;
+      const half = c.state === 'track' ? L.laneH / 2 + 8 : (L.gt * s) / 2 + 8;
+      ctx.fillText(`${Math.floor(Math.min(1, c.filled / c.cap) * 100)}%`, x, y + half);
     }
   }
 
-  function drawTopCart(c, cx, cy, lifted = false, gSize = L.g) {
-    const g = gSize, horiz = c.dir === 1 || c.dir === 3;
-    const w = (horiz ? c.len * g : g) - 7, h = (horiz ? g : c.len * g) - 7;
-    if (lifted) cy -= 1.5;
-    const x = cx - w / 2, y = cy - h / 2;
-    const hex = state.hex[c.role], dark = state.dark[c.role], tint = state.tint[c.role];
-    // wheels poke out on both long sides
-    const wl = Math.min(10, g * 0.26), wt = 3.4;
-    for (const f of [0.2, 0.8]) {
-      for (const side of [0, 1]) {
-        if (horiz) roundRect(x + w * f - wl / 2, side ? y + h - 1 : y - wt + 1, wl, wt, 1.5);
-        else roundRect(side ? x + w - 1 : x - wt + 1, y + h * f - wl / 2, wt, wl, 1.5);
-        ctx.fillStyle = T.wheel; ctx.fill();
-      }
-    }
-    // body, lit from the top left
+  // A cart from above: its ready-made drawing, the sand heaping up in its bin
+  // (which buries the arrow as it fills), then its symbol or a checkmark.
+  function drawTopCart(c, cx, cy, lifted = false, scale = 1, dir = c.dir) {
+    const g = L.g, s = cartSprite(c.role, c.len, dir);
+    const { horiz, w, h } = Looks.cartBox(c.len, dir, g);
+    const hex = state.hex[c.role], dark = state.dark[c.role];
     ctx.save();
-    ctx.shadowColor = lifted ? shadowOf(0.32) : shadowOf(0.2);
-    ctx.shadowBlur = lifted ? 12 : 6; ctx.shadowOffsetY = lifted ? 5 : 2.5;
-    roundRect(x, y, w, h, 8);
-    const body = ctx.createLinearGradient(x, y, x + w * 0.6, y + h);
-    body.addColorStop(0, mix(hex, 0.2)); body.addColorStop(1, mix(hex, -0.04));
-    ctx.fillStyle = body; ctx.fill();
-    ctx.restore();
-    roundRect(x + 0.5, y + 0.5, w - 1, h - 1, 8);
-    ctx.strokeStyle = dark; ctx.lineWidth = 1.2; ctx.stroke();
-    roundRect(x + 2, y + 2, w - 4, h - 4, 6.5);
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1; ctx.stroke();
-    // bin, shaded inside its top and left walls
-    const inset = Math.max(4.5, g * 0.16);
-    const bx = x + inset, by = y + inset, bw = w - inset * 2, bh = h - inset * 2;
-    ctx.save();
-    roundRect(bx, by, bw, bh, 4.5);
-    ctx.fillStyle = tint; ctx.fill();
-    ctx.clip();
-    const sh = ctx.createLinearGradient(bx, by, bx + 6, by + 6);
-    sh.addColorStop(0, 'rgba(60,40,20,0.2)'); sh.addColorStop(1, 'rgba(60,40,20,0)');
-    ctx.fillStyle = sh; ctx.fillRect(bx, by, bw, bh);
-    ctx.restore();
-    roundRect(bx, by, bw, bh, 4.5);
-    ctx.strokeStyle = dark; ctx.globalAlpha *= 0.5; ctx.lineWidth = 1; ctx.stroke();
-    ctx.globalAlpha /= 0.5;
-    // arrow: a shaft and a filled head
-    const [dx, dy] = DIRS[c.dir];
-    const len = (horiz ? w : h) * 0.5 - inset - 4;
-    const hs = Math.min(7, g * 0.19);
-    const symR = Math.min((horiz ? bh : bw) * 0.36, 6.5);            // symbol at the back of the bin
-    const tail = state.symbols ? len - symR * 2.6 - 2 : len;
-    const tipX = cx + dx * len, tipY = cy + dy * len;
-    const baseX = tipX - dx * hs * 1.3, baseY = tipY - dy * hs * 1.3;
-    ctx.strokeStyle = dark; ctx.fillStyle = dark;
-    ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(cx - dx * tail, cy - dy * tail);
-    ctx.lineTo(baseX, baseY);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(tipX, tipY);
-    ctx.lineTo(baseX - dy * hs, baseY + dx * hs);
-    ctx.lineTo(baseX + dy * hs, baseY - dx * hs);
-    ctx.closePath();
-    ctx.lineWidth = 1.2; ctx.fill(); ctx.stroke();
-    ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
-    // sand heaping up in the bin, burying the arrow as it fills
+    ctx.translate(cx, cy - (lifted ? 2 : 0));
+    if (lifted) scale *= 1.03;
+    if (scale !== 1) ctx.scale(scale, scale);
+    put(s);
+    const inset = Looks.binInset(g), bx = -w / 2 + inset, by = -h / 2 + inset, bw = w - inset * 2, bh = h - inset * 2;
     const f = Math.min(1, c.filled / c.cap);
     if (f > 0) {
       ctx.save();
       roundRect(bx, by, bw, bh, 4.5); ctx.clip();
-      const hx = bx + bw / 2, hy = by + bh / 2, k = Math.sqrt(f) * 0.74;
-      const rx = Math.max(1.5, bw * k), ry = Math.max(1.5, bh * k);
-      const heap = ctx.createRadialGradient(hx - rx * 0.2, hy - ry * 0.35, 0, hx, hy, Math.max(rx, ry));
-      heap.addColorStop(0, mix(hex, 0.22)); heap.addColorStop(0.7, hex); heap.addColorStop(1, mix(hex, -0.12));
-      ctx.beginPath(); ctx.ellipse(hx, hy, rx, ry, 0, 0, Math.PI * 2);
+      const k = Math.sqrt(f) * 0.74, rx = Math.max(1.5, bw * k), ry = Math.max(1.5, bh * k);
+      const heap = ctx.createRadialGradient(-rx * 0.2, -ry * 0.35, 0, 0, 0, Math.max(rx, ry));
+      heap.addColorStop(0, mix(hex, 0.3)); heap.addColorStop(0.6, hex); heap.addColorStop(1, mix(hex, -0.2));
+      ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
       ctx.fillStyle = heap; ctx.fill();
       ctx.fillStyle = speckle; ctx.fill();
       ctx.restore();
     }
-    if (state.symbols) symbolBadge(c.role, cx - dx * (len - symR * 1.1), cy - dy * (len - symR * 1.1), symR);
-    // full: a checkmark badge
-    if (c.done) {
-      const r = Math.min(9, g * 0.34);
-      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    if (state.symbols) {
+      const [dx, dy] = DIRS[dir], symR = Math.min((horiz ? bh : bw) * 0.36, 6.5), back = (horiz ? w : h) * 0.5 - inset - 4 - symR * 1.1;
+      symbolBadge(c.role, -dx * back, -dy * back, symR);
+    }
+    if (c.done) { // full: a checkmark badge
+      const r = Math.min(9.5, g * 0.34);
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.fillStyle = '#fffdf9'; ctx.fill();
       ctx.strokeStyle = dark; ctx.lineWidth = 1.2; ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(cx - r * 0.45, cy + r * 0.02);
-      ctx.lineTo(cx - r * 0.1, cy + r * 0.38);
-      ctx.lineTo(cx + r * 0.5, cy - r * 0.36);
-      ctx.lineWidth = Math.max(1.6, r * 0.24); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
-      ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
-    }
-  }
-
-  // Cart from the side: a tapered mine cart with a window showing its sand,
-  // which heaps above the rim as it nears full.
-  function drawSideCart(c, x, yBase, alpha = 1, scale = 1) {
-    const w = sideW(c) * scale, h = SIDE_H * scale, wr = WHEEL_R * scale;
-    const hex = state.hex[c.role], dark = state.dark[c.role], tint = state.tint[c.role];
-    yBase += c.settle * 1.2 * scale; // sinks a touch as grains land
-    const bottom = yBase - wr * 1.15, top = bottom - h, taper = w * 0.09;
-    const f = c.filled / c.cap;
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    // soft shadow on the rails
-    ctx.fillStyle = shadowOf(0.13);
-    ctx.beginPath(); ctx.ellipse(x, yBase + 1.5, w * 0.52, 2.4 * scale, 0, 0, Math.PI * 2); ctx.fill();
-    // chassis
-    roundRect(x - w * 0.42, bottom - 1.5 * scale, w * 0.84, 3.5 * scale, 1.5 * scale);
-    ctx.fillStyle = T.chassis; ctx.fill();
-    // body
-    const body = () => {
-      const r = 3.5 * scale;
-      ctx.beginPath();
-      ctx.moveTo(x - w / 2, top);
-      ctx.lineTo(x + w / 2, top);
-      ctx.arcTo(x + w / 2 - taper, bottom, x, bottom, r);
-      ctx.arcTo(x - w / 2 + taper, bottom, x - w / 2, top, r);
-      ctx.closePath();
-    };
-    body();
-    const grad = ctx.createLinearGradient(0, top, 0, bottom);
-    grad.addColorStop(0, mix(hex, 0.16)); grad.addColorStop(0.55, hex); grad.addColorStop(1, mix(hex, -0.14));
-    ctx.fillStyle = grad; ctx.fill();
-    ctx.strokeStyle = dark; ctx.lineWidth = 1.2; ctx.stroke();
-    // window into the bucket
-    const ins = 3.3 * scale;
-    const wx0 = x - w / 2 + ins + taper * 0.35, wx1 = x + w / 2 - ins - taper * 0.35;
-    const wy0 = top + ins * 0.9, wy1 = bottom - ins * 1.1;
-    const ww = wx1 - wx0, wh = wy1 - wy0;
-    ctx.save();
-    roundRect(wx0, wy0, ww, wh, 2.5 * scale);
-    ctx.fillStyle = tint; ctx.fill();
-    ctx.clip();
-    const inner = ctx.createLinearGradient(0, wy0, 0, wy0 + wh);
-    inner.addColorStop(0, 'rgba(60,40,20,0.2)'); inner.addColorStop(0.45, 'rgba(60,40,20,0)');
-    ctx.fillStyle = inner; ctx.fillRect(wx0, wy0, ww, wh);
-    if (f > 0) {
-      const level = wy0 + wh * (1 - Math.min(1, f));
-      const mound = Math.min(wh * 0.3, wh * f * 1.2) * (f >= 1 ? 0 : 1);
-      ctx.beginPath();
-      ctx.moveTo(wx0, level + mound * 0.35);
-      ctx.quadraticCurveTo(x, level - mound, wx1, level + mound * 0.35);
-      ctx.lineTo(wx1, wy1 + 1);
-      ctx.lineTo(wx0, wy1 + 1);
-      ctx.closePath();
-      ctx.fillStyle = hex; ctx.fill();
-      ctx.fillStyle = speckle; ctx.fill();
-      // a lighter crust along the top of the sand
-      ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(wx0, level + mound * 0.35 + 0.5);
-      ctx.quadraticCurveTo(x, level - mound + 0.5, wx1, level + mound * 0.35 + 0.5);
-      ctx.stroke();
+      ctx.moveTo(-r * 0.45, r * 0.02); ctx.lineTo(-r * 0.1, r * 0.38); ctx.lineTo(r * 0.5, -r * 0.36);
+      ctx.strokeStyle = mix(hex, luminance(hex) > 0.5 ? -0.6 : -0.1);
+      ctx.lineWidth = Math.max(1.8, r * 0.26); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
     }
     ctx.restore();
-    roundRect(wx0, wy0, ww, wh, 2.5 * scale);
-    ctx.strokeStyle = dark; ctx.lineWidth = 1; ctx.stroke();
-    // rivets along the bottom band
-    ctx.fillStyle = 'rgba(255,255,255,0.5)';
-    for (const k of [-0.3, 0, 0.3]) {
-      ctx.beginPath(); ctx.arc(x + w * k, bottom - ins * 0.55, 0.85 * scale, 0, Math.PI * 2); ctx.fill();
-    }
-    // sand heaped above the rim as the cart nears full
-    if (f > 0.8) {
-      const hh = (Math.min(1, f) - 0.8) / 0.2 * 7 * scale;
-      ctx.beginPath();
-      ctx.moveTo(x - w / 2 + 2 * scale, top - 1);
-      ctx.quadraticCurveTo(x, top - 1 - hh * 2, x + w / 2 - 2 * scale, top - 1);
-      ctx.closePath();
-      ctx.fillStyle = hex; ctx.fill();
-      ctx.fillStyle = speckle; ctx.fill();
-    }
-    // rim
-    roundRect(x - w / 2 - 2 * scale, top - 3 * scale, w + 4 * scale, 4 * scale, 2 * scale);
-    ctx.fillStyle = dark; ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.28)';
-    ctx.fillRect(x - w / 2, top - 2.4 * scale, w, 0.9 * scale);
-    // wheels that turn as the cart rolls
-    const spin = x / wr;
-    for (const fx of [-0.29, 0.29]) {
-      const wx = x + w * fx, wy = yBase - wr;
-      ctx.beginPath(); ctx.arc(wx, wy, wr, 0, Math.PI * 2);
-      ctx.fillStyle = T.tyre; ctx.fill();
-      ctx.strokeStyle = '#a59b8e'; ctx.lineWidth = 0.9 * scale;
-      ctx.beginPath(); ctx.arc(wx, wy, wr * 0.62, 0, Math.PI * 2); ctx.stroke();
-      ctx.beginPath();
-      for (let k = 0; k < 3; k++) {
-        const a = spin + (k * Math.PI) / 3;
-        ctx.moveTo(wx - Math.cos(a) * wr * 0.62, wy - Math.sin(a) * wr * 0.62);
-        ctx.lineTo(wx + Math.cos(a) * wr * 0.62, wy + Math.sin(a) * wr * 0.62);
-      }
-      ctx.stroke();
-      ctx.beginPath(); ctx.arc(wx, wy, wr * 0.24, 0, Math.PI * 2);
-      ctx.fillStyle = '#d8cfc2'; ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  // A cart in the air. Leaving the yard it turns from the top view into the
-  // side view; heading for the track it ducks into the tunnel.
-  function drawFlying(c) {
-    const a = c.anim, t = Math.min(1, a.t);
-    let alpha = 1, sc = lerp(a.s0, a.s1, ease(t));
-    if ((a.to === 'track' || a.to === 'yard') && t > 0.72) {
-      const k = (t - 0.72) / 0.28;
-      alpha = 1 - k; sc *= 1 - 0.2 * k;
-    }
-    if (a.morph && t < 0.35) {
-      const k = t / 0.35;
-      const tx = c.x, ty = c.y - SIDE_H / 2, s = 1 - 0.35 * k;
-      ctx.save();
-      ctx.globalAlpha = 1 - k;
-      ctx.translate(tx, ty); ctx.scale(s, s); ctx.translate(-tx, -ty);
-      drawTopCart(c, tx, ty);
-      ctx.restore();
-      alpha *= k;
-    }
-    drawSideCart(c, c.x, c.y, alpha, sc);
   }
 
   function drawSidings() {
-    ctx.font = `700 10px ${FONT}`;
+    ctx.font = `700 ${labelSize(13)}px ${FONT}`;
     ctx.fillStyle = T.label; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    ctx.fillText('S I D I N G S', L.W / 2, L.sidingY - 4);
+    ctx.fillText('S I D I N G S', L.W / 2, L.sidingY - 5);
     for (let i = 0; i < state.sidings.length; i++) {
-      const x = L.sidingX + i * (L.sidingW + 8);
-      ctx.save();
-      ctx.shadowColor = shadowOf(0.08); ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
-      roundRect(x, L.sidingY + 2, L.sidingW, L.sidingH - 4, 12);
-      ctx.fillStyle = T.siding; ctx.fill();
-      ctx.restore();
-      roundRect(x, L.sidingY + 2, L.sidingW, L.sidingH - 4, 12);
-      ctx.strokeStyle = T.line; ctx.lineWidth = 1; ctx.stroke();
-      const [sx, sy] = sidingCenter(i);
-      // a short length of rail with buffer stops
-      const rOff = (L.gt - 7) / 2 * 0.9 + 0.5;
-      ctx.strokeStyle = T.sidingRail; ctx.lineWidth = 1.4;
-      for (const sgn of [-1, 1]) {
-        ctx.beginPath(); ctx.moveTo(sx - L.sidingW / 2 + 7, sy + sgn * rOff); ctx.lineTo(sx + L.sidingW / 2 - 7, sy + sgn * rOff); ctx.stroke();
-      }
-      ctx.fillStyle = T.buffer;
-      for (const ex of [sx - L.sidingW / 2 + 5, sx + L.sidingW / 2 - 7]) { roundRect(ex, sy - rOff - 1, 2, rOff * 2 + 2, 1); ctx.fill(); }
       const c = state.sidings[i];
-      if (c && c.state === 'siding') drawRideCart(c, sx, sy, sidingScale(c), true);
+      if (c && c.state === 'siding') drawRideCart(c, ...sidingCenter(i), sidingScale(c), true);
     }
   }
 
+  // ---------- Decoration ----------
+  // A few of the theme's pieces drift slowly across the board as you play.
+  // They pass behind the picture and the carts.
+  const motes = Array.from({ length: 14 }, () => ({ x: Math.random(), y: Math.random(), v: 0.6 + Math.random() * 0.8, p: Math.random() * 6, s: 0.3 + Math.random() * 0.35, i: (Math.random() * 99) | 0 }));
+  function drawMotes() {
+    if (!effects || calm()) return;
+    const p = Looks.PIECES[look.id], shapes = p.motes || p.shapes, colors = p.motes ? [T.trim] : T.dark ? p.dark : p.light, t = performance.now() / 1000;
+    ctx.save();
+    for (const m of motes) {
+      const y = ((m.y + (t * m.v) / 70) % 1.1) * L.H - 14, x = m.x * L.W + Math.sin(t * 0.35 * m.v + m.p) * 22;
+      ctx.globalAlpha = 0.62;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(m.p + t * 0.25 * (m.i % 2 ? 1 : -1)); ctx.scale(m.s, m.s);
+      put(pieceSprite(shapes[m.i % shapes.length], colors[m.i % colors.length]));
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  function drawBloomYard() {
+    for (const b of state.bloom) {
+      if (b.t <= 0) continue;
+      const p = clamp(b.t / 0.6, 0, 1), s = (b.s / 50) * (p < 1 ? Math.max(0.01, easeOutBack(p)) : 1);
+      const sway = calm() ? 0 : Math.sin(state.time * 1.1 + b.x) * 0.05;
+      ctx.save();
+      ctx.translate(b.x, b.y); ctx.rotate(b.a + sway); ctx.scale(s, s);
+      put(bloomSprite(b));
+      ctx.restore();
+    }
+  }
+  // A wash of light that rolls down from the picture over the board.
+  function drawWaves() {
+    for (const w of state.waves) {
+      const k = w.t / 1.7;
+      if (k <= 0 || k >= 1) continue;
+      const y = lerp(L.frameY + L.frameH * 0.4, L.H + 90, ease(k)), h = 110, rgb = mixRGB(state.party === 'calm' ? Looks.PIECES[look.id].ring[T.dark ? 1 : 0] : '#f3cd6a', 0.25).join();
+      const gr = ctx.createLinearGradient(0, y - h, 0, y + 26);
+      gr.addColorStop(0, `rgba(${rgb},0)`); gr.addColorStop(0.8, `rgba(${rgb},${0.42 * (1 - k * 0.6)})`); gr.addColorStop(0.9, `rgba(255,255,250,${0.5 * (1 - k * 0.6)})`); gr.addColorStop(1, `rgba(${rgb},0)`);
+      ctx.fillStyle = gr;
+      ctx.fillRect(0, Math.max(y - h, L.frameY + L.frameH), L.W, h + 26);
+    }
+  }
   function drawFx() {
     for (const f of state.fx) {
-      ctx.globalAlpha = Math.min(1, f.life * 1.5);
+      if (f.delay > 0) continue;
+      ctx.globalAlpha = Math.min(1, f.life * (f.kind === 'piece' ? 3 : 1.5));
+      if (f.kind === 'piece') {
+        const s = f.size / 11 * Math.min(1, (1 - f.life) * 12);
+        ctx.save();
+        ctx.translate(f.x, f.y); ctx.rotate(f.rot); ctx.scale(s, s * (0.55 + 0.45 * Math.abs(Math.cos(f.rot * 1.3 + f.sway))));
+        put(pieceSprite(f.shape, f.color));
+        ctx.restore();
+        continue;
+      }
       ctx.fillStyle = f.color;
       if (f.kind === 'spark') {
         // four-point star
@@ -2106,11 +1432,6 @@
         ctx.quadraticCurveTo(f.x, f.y, f.x - s * 1.6, f.y);
         ctx.quadraticCurveTo(f.x, f.y, f.x, f.y - s * 1.6);
         ctx.fill();
-      } else if (f.kind === 'confetti') {
-        ctx.save();
-        ctx.translate(f.x, f.y); ctx.rotate(f.rot);
-        ctx.fillRect(-f.size / 2, -f.size / 2, f.size, f.size * 0.8);
-        ctx.restore();
       } else {
         ctx.globalAlpha *= 0.6;
         ctx.fillRect(f.x - f.size / 2, f.y - f.size / 2, f.size, f.size);
@@ -2125,8 +1446,9 @@
   // the picture, and where each cart is and how full it is. A cart caught
   // mid-move is saved where it was heading (or back in the yard / the tunnel).
   // Each scene has its own save, so moving between scenes keeps your place in each.
+  // Daily and Practice (one per tier) have theirs too: see saveKey in runs.js.
   const SAVE_VERSION = 1;
-  const saveKey = (i) => `sandfall.save.${i}`;
+  const saveKey = () => Runs.saveKey(state.mode, state.mode === 'practice' ? state.tier : state.which);
   let lastSaveSig = '';
 
   // Identifies this exact level, so a save can't be applied to a level that a
@@ -2156,7 +1478,7 @@
       case 'yard': case 'bump': case 'toYard': where = 'yard'; break;
       case 'track': where = 'track'; break;
       case 'siding': case 'toSiding': where = 'siding'; break;
-      case 'exiting': case 'rolling': case 'queued': case 'flying': where = 'tunnel'; break;
+      case 'exiting': case 'rolling': case 'queued': where = 'tunnel'; break;
       default: where = 'done';
     }
     if (filled >= c.cap) where = 'done';
@@ -2164,32 +1486,36 @@
   }
   function saveSignature() {
     if (!state.carts.length) return '';
-    return state.carts.map((c) => `${c.state[0]}${c.reserved}`).join('') + state.sidings.length;
+    return state.carts.map((c) => `${c.state[0]}${c.reserved}`).join('') + state.sidings.length + state.clean;
   }
   function saveNow() {
     if (!state.carts.length || state.complete) return;
+    if (state.clean && !inProgress()) { lastSaveSig = saveSignature(); return; } // nothing to remember yet
     const carts = state.carts.map(snapshotCart);
-    store.set(saveKey(state.scene), {
-      v: SAVE_VERSION, scene: state.scene, fp: fingerprint(), at: Date.now(),
-      grid: encodeGrid(state.grid), carts, sidings: state.sidings.length,
+    const which = state.mode === 'daily' ? { date: state.which } : state.mode === 'practice' ? { level: state.which } : { scene: state.scene };
+    store.set(saveKey(), {
+      v: SAVE_VERSION, ...which, fp: fingerprint(), at: Date.now(),
+      grid: encodeGrid(state.grid), carts, sidings: state.sidings.length, clean: state.clean, bonus: state.bonus,
     });
     lastSaveSig = saveSignature();
   }
-  function clearSave(index = state.scene) { store.remove(saveKey(index)); }
-  function loadSave(index) {
-    const s = store.get(saveKey(index), null);
-    return s && s.v === SAVE_VERSION && s.scene === index ? s : null;
+  function clearSave() { store.remove(saveKey()); }
+  // The save for the scene being started, if there is one.
+  function loadSave() {
+    const s = store.get(saveKey(), null);
+    const fits = s && (state.mode === 'daily' ? s.date : state.mode === 'practice' ? s.level : s.scene) === state.which;
+    return fits && s.v === SAVE_VERSION ? s : null;
   }
   // Saves from before per-scene saving used a single key.
   function migrateOldSave() {
     const old = store.get('sandfall.save', null);
-    if (old && typeof old.scene === 'number' && !store.get(saveKey(old.scene), null)) store.set(saveKey(old.scene), old);
+    if (old && typeof old.scene === 'number' && !store.get(Runs.saveKey('journey', old.scene), null)) store.set(Runs.saveKey('journey', old.scene), old);
     store.remove('sandfall.save');
   }
-  // How far a saved scene got, as a fraction, without loading it.
+  // How far a saved Journey scene got, as a fraction, without loading it.
   function savedProgress(index) {
-    const s = loadSave(index);
-    if (!s || !Array.isArray(s.carts)) return 0;
+    const s = store.get(Runs.saveKey('journey', index), null);
+    if (!s || s.v !== SAVE_VERSION || s.scene !== index || !Array.isArray(s.carts)) return 0;
     return s.carts.reduce((a, c) => a + (c[1] | 0), 0) / (COLS * ROWS);
   }
   // Check everything first; only then change the game. Returns false if the
@@ -2211,6 +1537,8 @@
       state.yard.fill(null);
       state.sidings = new Array(clamp(s.sidings | 0, START_SIDINGS, MAX_SIDINGS)).fill(null);
       layoutSidings();
+      state.clean = s.clean !== false; // saves from before clean runs get the benefit of the doubt
+      state.bonus = s.bonus === true;
       let done = 0;
       s.carts.forEach(([where, filled, ringF, siding], i) => {
         const c = state.carts[i];
@@ -2222,7 +1550,7 @@
         if (where === 'siding' && siding >= 0 && siding < state.sidings.length && !state.sidings[siding]) {
           c.state = 'siding'; c.siding = siding; state.sidings[siding] = c; return;
         }
-        if (where === 'tunnel' || where === 'siding') { c.state = 'queued'; return; }
+        if (where === 'tunnel' || where === 'siding') { joinQueue(c); return; }
         c.state = 'yard';
       });
       for (const c of state.carts) {
@@ -2237,14 +1565,43 @@
     }
   }
 
-  // ---------- Completion ----------
+  // ---------- Result card ----------
+  // It sits low and leaves the finished picture in view.
   function showComplete() {
-    $('doneTitle').textContent = sceneTitle(state.scene);
-    $('doneText').textContent = `${state.total.toLocaleString()} grains sifted into ${state.cartsFilled} carts.`;
-    $('doneImg').src = state.thumb;
+    const tier = state.party, daily = state.mode === 'daily', r = state.result;
+    const count = `${state.total.toLocaleString('en-US')} grains in ${state.cartsFilled} carts.`;
+    $('doneEyebrow').textContent = daily ? 'DAILY · COMPLETE' : tier === 'calm' ? 'SCENE COMPLETE' : 'CLEAN RUN · SCENE COMPLETE';
+    $('doneTitle').textContent = state.mode === 'practice' ? `${TIERS[state.tier].name} ${state.which}` : state.title;
+    $('doneText').textContent = daily ? dailyDoneText(count) : `${count} ${Runs.runMessage(r, goldScenes().length > 0)}`;
+    const stale = daily && state.which !== today();
+    $('nextBtn').textContent = daily ? (stale ? 'TODAY\'S SCENE' : 'BACK TO MENU') : state.mode === 'practice' ? 'NEXT' : 'NEXT SCENE';
+    $('doneCard').dataset.tier = tier;
+    const row = $('doneBadges'), pips = Runs.STREAK_FOR_SIDING;
+    row.hidden = !r || !r.clean;
+    if (!row.hidden) {
+      const { streak } = r.next, lit = r.earnedSiding ? pips : streak % pips;
+      row.innerHTML = `<span class="done-chip chip-gold">GOLD FRAME</span>${r.earnedSiding ? '<span class="done-chip chip-undo">+1 SIDING</span>' : ''}` +
+        `<span class="done-pips">${Array.from({ length: pips }, (_, i) => `<i class="${i < lit ? 'on' : ''}" style="--i:${i}"></i>`).join('')}<b>${streak > 1 ? `${streak} IN A ROW` : 'STREAK'}</b></span>`;
+    }
     doneEl.hidden = false;
-    [0, 2, 4].forEach((n, i) => setTimeout(() => chime(n), i * 160));
+    $('nextBtn').focus({ preventScroll: true });
+    const notes = { calm: [0, 2, 4], perfect: [0, 2, 4, 5], streak: [0, 2, 4, 5, 4, 5] }[tier];
+    notes.forEach((n, i) => setTimeout(() => chime(n), i * 160));
   }
+  function dailyDoneText(count) {
+    const { current } = Kit.dailyStats(solvedDays(), today());
+    return `${count} ${current > 1 ? `${current} days in a row.` : 'Solved for today.'} A new scene arrives at midnight UTC.`;
+  }
+  $('nextBtn').addEventListener('click', () => {
+    initAudio();
+    if (state.mode === 'journey') startScene(state.scene + 1, true);
+    else if (state.mode === 'practice') loadMode('practice');
+    else {
+      const stale = state.which !== today();
+      loadMode('daily');
+      if (!stale) openMenu('title');
+    }
+  });
 
   // ---------- Sound ----------
   // Everything is synthesized with Web Audio, so there are no sound files.
@@ -2259,7 +1616,6 @@
     muted: store.get('sandfall.muted', false),
     ambient: store.get('sandfall.ambient', true),
   };
-  soundBtn.classList.toggle('muted', audio.muted);
   function initAudio() {
     if (audio.ctx) { if (audio.ctx.state === 'suspended') audio.ctx.resume(); return; }
     try {
@@ -2388,47 +1744,68 @@
     updateAmbience();
   }
 
-  // Dark mode: follows the device setting until the player picks one.
+  // ---------- Themes, light and dark ----------
+  // Light or dark follows the device setting until the player picks one. The
+  // theme (looks.js) is a separate choice and works with both.
+  const root = document.documentElement;
   const themeBtn = $('themeBtn');
   const darkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   let themePref = store.get('sandfall.theme', 'auto'); // 'auto' | 'light' | 'dark'
   function applyTheme() {
     const dark = themePref === 'dark' || (themePref === 'auto' && !!darkQuery && darkQuery.matches);
-    T = dark ? THEMES.dark : THEMES.light;
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    T = Looks.tokens(look.id, dark);
+    layers = null;                       // redrawn in the new theme on the next frame
+    sprites.clear();
+    idle = 0;
+    root.dataset.theme = dark ? 'dark' : 'light';
+    root.dataset.look = look.id;
     themeBtn.classList.toggle('is-dark', dark);
     themeBtn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+    // matches the top of the card, so the phone's status bar blends into the game
     const meta = document.querySelector('meta[name="theme-color"]');
-    // matches the card, so the phone's status bar blends into the game
-    if (meta) meta.setAttribute('content', dark ? '#23201c' : '#f8f1e7');
+    if (meta) meta.setAttribute('content', (getComputedStyle(root).getPropertyValue('--scene-top') || '').trim() || (dark ? '#23201c' : '#f8f1e7'));
   }
   function setThemePref(p) {
     themePref = p;
     store.set('sandfall.theme', themePref);
     applyTheme();
   }
-  themeBtn.addEventListener('click', () => setThemePref(T === THEMES.dark ? 'light' : 'dark'));
-  if (darkQuery) {
-    const onChange = () => { if (themePref === 'auto') applyTheme(); };
-    if (darkQuery.addEventListener) darkQuery.addEventListener('change', onChange);
-    else if (darkQuery.addListener) darkQuery.addListener(onChange);
+  function setLook(id) {
+    look = Looks.lookById(id);
+    store.set('sandfall.look', look.id);
+    state.fx = state.fx.filter((f) => f.kind !== 'piece');
+    applyTheme();
   }
-  applyTheme();
+  themeBtn.addEventListener('click', () => setThemePref(T.dark ? 'light' : 'dark'));
+  const listen = (q, fn) => { if (!q) return; if (q.addEventListener) q.addEventListener('change', fn); else if (q.addListener) q.addListener(fn); };
+  listen(darkQuery, () => { if (themePref === 'auto') applyTheme(); });
 
   function setMuted(m) {
     initAudio();
     audio.muted = m;
     store.set('sandfall.muted', audio.muted);
-    soundBtn.classList.toggle('muted', audio.muted);
+    showMuted();
     updateAmbience();
   }
+  function showMuted() {
+    soundBtn.classList.toggle('muted', audio.muted);
+    soundBtn.setAttribute('aria-pressed', String(!audio.muted));
+  }
   soundBtn.addEventListener('click', () => setMuted(!audio.muted));
-  $('nextBtn').addEventListener('click', () => { initAudio(); startScene(state.scene + 1); });
+  showMuted();
 
-  // ---------- First-time walkthrough ----------
-  // Five short steps shown over the game while you play. Each one points at
-  // something and moves on by itself once you've done it (or with Next).
-  const tut = { step: -1, t: 0, target: null, start: null, held: 0 };
+  // Haptics: a light touch on Android, a tick on iPhone. Off until switched on.
+  const feedback = new Kit.Feedback();
+  feedback.setHaptics(store.get('sandfall.haptics', false));
+  function buzz(cue) { if (feedback.haptics && !calm() && !document.hidden) feedback.buzz(cue); }
+
+  // ---------- Guided introduction ----------
+  // Five short steps on the first scene. The card rests on the sky of the
+  // picture, so it never covers the carts, the track or the sand at the bottom
+  // edge; a pulsing outline on the board shows what each step is about. Every
+  // step moves on by itself once you've done it (or with Next).
+  // How to Play -> Guide me plays it again on the scene you're in.
+  const tut = { step: -1, t: 0, target: null, held: 0 };
   const coachEl = $('coach');
   const freeToLeave = (c) => {
     const [dx, dy] = DIRS[c.dir];
@@ -2441,11 +1818,12 @@
   };
   const cartBox = (c, gSize) => {
     const horiz = c.dir === 1 || c.dir === 3, g = gSize;
-    return { x: c.x, y: c.y, w: (horiz ? c.len * g : g) + 4, h: (horiz ? g : c.len * g) + 4 };
+    return { x: c.x, y: c.y, w: (horiz ? c.len * g : g) + 2, h: (horiz ? g : c.len * g) + 2 };
   };
   const TUTORIAL = [
     { // 1: tap a cart whose color is already at the bottom, so it fills straight away
-      text: 'Tap this cart. It rolls out the way its arrow points and joins the track.',
+      title: 'Free a cart',
+      text: 'Tap the outlined cart. It rolls the way its arrow points and joins the track.',
       next: false,
       target() {
         let c = tut.pick && tut.pick.state === 'yard' ? tut.pick : null;
@@ -2461,30 +1839,34 @@
       done: () => tutCounts().out > tut.base.out,
     },
     { // 2: watch it fill
+      title: 'Watch it fill',
       text: 'As a cart passes under sand of its own color, the sand pours in.',
       next: true,
       target() {
         const c = state.carts.find((k) => (k.state === 'track' || k.state === 'queued') && !k.done);
         if (!c) return null;
-        if (c.state === 'queued') return { x: L.trackX0 + 20, y: L.trackY, w: 40, h: L.laneH + 8 };
-        return { ...cartBox({ ...c, dir: 1 }, L.gt), x: c.x, y: c.y };
+        if (c.state === 'queued') return { x: L.trackX0 + 26, y: L.trackY, w: 38, h: L.laneH + 2 };
+        return { ...cartBox({ ...c, dir: 1 }, L.gt), x: clamp(c.x, L.trackX0 + 40, L.trackX1 - 40), y: c.y };
       },
       done: () => tut.t > 2.5 && state.collected - tut.base.collected >= 40,
     },
     { // 3: park a cart
-      text: 'If a cart\'s color isn\'t at the bottom yet, tap it on the track to park it here.',
+      title: 'Park one for later',
+      text: 'If its color isn\'t at the bottom yet, tap a cart on the track to park it on a siding.',
       next: true,
-      target: () => ({ x: L.W / 2, y: L.sidingY + L.sidingH / 2 - 2, w: state.sidings.length * (L.sidingW + 8) + 4, h: L.sidingH + 4 }),
+      target: () => ({ x: L.W / 2, y: L.sidingY + L.sidingH / 2, w: state.sidings.length * (L.sidingW + 8) - 8, h: L.sidingH }),
       done: () => tutCounts().parked > tut.base.parked,
     },
     { // 4: fast-forward
-      text: 'Press and hold any empty spot to speed things up. Let go to slow down.',
+      title: 'Hurry things along',
+      text: 'Press and hold any empty spot to speed up. Let go to slow down.',
       next: true,
       target: () => null,
       done: () => tut.held > 0.8,
     },
     { // 5: wrap up
-      text: 'That\'s it! Fill every cart to finish the picture.',
+      title: 'That\'s all there is',
+      text: 'Fill every cart to finish the picture. You can never get stuck.',
       next: true, last: true,
       target: () => null,
       done: () => false,
@@ -2501,11 +1883,12 @@
     return { out, parked, collected: state.collected };
   }
   function startTutorial() {
-    tut.step = 0; tut.t = 0; tut.pick = null; tut.held = 0; tut.base = tutCounts();
+    if (state.complete) return;
+    tut.step = 0; tut.t = 0; tut.pick = null; tut.held = 0; tut.target = null; tut.base = tutCounts();
     showCoach();
   }
   function maybeStartTutorial() {
-    if (store.get('sandfall.tutorialDone', false) || tut.step >= 0 || state.complete) return;
+    if (store.get('sandfall.tutorialDone', false) || tut.step >= 0 || state.complete || state.mode !== 'journey') return;
     const fresh = state.scene === 0 && !inProgress() && store.get('sandfall.completed', []).length === 0;
     if (fresh) startTutorial();
   }
@@ -2517,12 +1900,11 @@
   }
   function showCoach() {
     const st = TUTORIAL[tut.step];
-    $('coachStep').textContent = `${tut.step + 1} OF ${TUTORIAL.length}`;
-    let text = st.text;
-    if (st.last && !state.symbols) text += ' Tip: turn on Color symbols in Settings if some colors are hard to tell apart.';
-    $('coachText').textContent = text;
+    $('coachStep').textContent = `${tut.step + 1} · ${st.title}`;
+    $('coachText').textContent = st.text + (st.last && !state.symbols ? ' If some colors look alike, turn on Color symbols in Settings.' : '');
     $('coachNext').hidden = !st.next;
-    $('coachNext').textContent = st.last ? 'START PLAYING' : 'NEXT';
+    $('coachNext').textContent = st.last ? 'PLAY' : 'NEXT';
+    $('coachSkip').hidden = !!st.last;
     coachEl.hidden = false;
   }
   function advanceTutorial() {
@@ -2534,7 +1916,7 @@
   $('coachNext').addEventListener('click', advanceTutorial);
   $('coachSkip').addEventListener('click', () => endTutorial());
 
-  // Called every frame: move on when the step is done, keep the bubble by its target.
+  // Called every frame: move on when the step is done.
   function updateTutorial(dt) {
     if (tut.step < 0) return;
     tut.t += dt;
@@ -2542,48 +1924,78 @@
     const st = TUTORIAL[tut.step];
     if (st.done()) { advanceTutorial(); return; }
     tut.target = st.target();
-    placeCoach(tut.target);
   }
-  function placeCoach(t) {
-    const s = L.scale, sw = stage.clientWidth, sh = stage.clientHeight;
-    const bw = coachEl.offsetWidth, bh = coachEl.offsetHeight;
-    let left, top, cls;
-    if (!t) { // no target: float over the middle of the yard
-      left = (sw - bw) / 2; top = (L.yardY + L.yardH * 0.35) * s - bh / 2; cls = 'center';
-    } else {
-      const cx = t.x * s, topEdge = (t.y - t.h / 2) * s, botEdge = (t.y + t.h / 2) * s;
-      if (botEdge + 14 + bh < sh - 8 && t.y < L.H * 0.62) { top = botEdge + 14; cls = 'below'; }
-      else { top = topEdge - 14 - bh; cls = 'above'; }
-      left = clamp(cx - bw / 2, 8, sw - bw - 8);
-      coachEl.style.setProperty('--caret', `${clamp(cx - left, 18, bw - 18)}px`);
-    }
-    top = clamp(top, 4, sh - bh - 4);
-    if (coachEl.dataset.cls !== cls) { coachEl.classList.remove('above', 'below', 'center'); coachEl.classList.add(cls); coachEl.dataset.cls = cls; }
-    const l = `${Math.round(left)}px`, tp = `${Math.round(top)}px`;
-    if (coachEl.style.left !== l) coachEl.style.left = l;
-    if (coachEl.style.top !== tp) coachEl.style.top = tp;
-  }
-  // A soft pulsing outline around whatever the current step points at.
-  function drawCoachHighlight() {
+
+  // Outlines on the board: what the guide is about, the hinted cart, and the
+  // cart picked with the keyboard.
+  function drawHighlights() {
     if (state.paused) return;
-    if (tut.step >= 0 && tut.target) drawHighlightBox(tut.target);
+    if (tut.step >= 0 && tut.target) drawHighlightBox(tut.target, true);
     if (hint.cart && performance.now() < hint.until) {
       const b = hintBox();
       if (b) drawHighlightBox(b);
     }
+    const f = document.activeElement === canvas && state.focus && focusBox(state.focus);
+    if (f) {
+      ctx.strokeStyle = T.focus; ctx.lineWidth = 2.5;
+      roundRect(f.x - f.w / 2 - 2, f.y - f.h / 2 - 2, f.w + 4, f.h + 4, 11); ctx.stroke();
+    }
   }
-  function drawHighlightBox(t) {
-    const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
+  function drawHighlightBox(t, pointer = false) {
+    const pulse = calm() ? 0.5 : 0.5 + 0.5 * Math.sin(performance.now() / 260), pad = 1.5 + pulse * 3;
+    const box = () => roundRect(t.x - t.w / 2 - pad, t.y - t.h / 2 - pad, t.w + pad * 2, t.h + pad * 2, 12);
+    const light = T.dark || look.id === 'neon';
     ctx.save();
-    ctx.strokeStyle = T === THEMES.dark ? 'rgba(255,240,215,0.9)' : 'rgba(60,58,54,0.85)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([6, 4]);
-    ctx.lineDashOffset = -performance.now() / 60;
-    const pad = 4 + pulse * 3;
-    roundRect(t.x - t.w / 2 - pad, t.y - t.h / 2 - pad, t.w + pad * 2, t.h + pad * 2, 12);
-    ctx.stroke();
+    ctx.strokeStyle = light ? 'rgba(0,0,0,0.5)' : 'rgba(255,253,247,0.95)'; ctx.lineWidth = 5.5; box(); ctx.stroke();
+    ctx.strokeStyle = light ? '#ffe9bd' : '#b3462f'; ctx.lineWidth = 2.6; box(); ctx.stroke();
+    if (pointer) { // a small arrow that nods at it
+      const y = t.y - t.h / 2 - pad - 7 - pulse * 5;
+      ctx.beginPath(); ctx.moveTo(t.x, y + 7); ctx.lineTo(t.x - 9, y - 5); ctx.lineTo(t.x + 9, y - 5); ctx.closePath();
+      ctx.lineJoin = 'round'; ctx.lineWidth = 5; ctx.strokeStyle = light ? 'rgba(0,0,0,0.5)' : 'rgba(255,253,247,0.95)'; ctx.stroke();
+      ctx.fillStyle = light ? '#ffe9bd' : '#b3462f'; ctx.fill();
+    }
     ctx.restore();
   }
+
+  // ---------- Keyboard ----------
+  // With the board focused, the arrow keys move between carts, Enter or Space
+  // taps one, and holding F fast-forwards.
+  function focusBox(c) {
+    if (c.state === 'yard' || c.state === 'bump') { const [x, y] = yardCenter(c); return { ...cartBox(c, L.g), x, y }; }
+    if (c.state === 'track' && c.ring <= L.ringVisible) return { ...cartBox({ ...c, dir: 1 }, L.gt), x: c.x, y: c.y };
+    if (c.state === 'siding') { const [x, y] = sidingCenter(c.siding); return { x, y, w: L.sidingW, h: L.sidingH }; }
+    return null;
+  }
+  function moveFocus(dx, dy) {
+    const from = state.focus && focusBox(state.focus);
+    let best = null, bestD = Infinity;
+    for (const c of state.carts) {
+      const b = c !== state.focus && focusBox(c);
+      if (!b) continue;
+      const ax = b.x - (from ? from.x : L.W / 2), ay = b.y - (from ? from.y : L.yardY);
+      const along = ax * dx + ay * dy, off = Math.abs(ax * dy) + Math.abs(ay * dx);
+      if (from && along < 4) continue;
+      const d = from ? along + off * 2.2 : Math.abs(ax) + Math.abs(ay);
+      if (d < bestD) { bestD = d; best = c; }
+    }
+    if (!best) return;
+    state.focus = best;
+    const where = best.state === 'track' ? 'on the track' : best.state === 'siding' ? 'parked'
+      : `points ${['up', 'right', 'down', 'left'][best.dir]}, ${freeToLeave(best) ? 'path clear' : 'blocked'}`;
+    $('say').textContent = `${state.labels[best.role]} cart, ${where}`;
+  }
+  canvas.addEventListener('keydown', (e) => {
+    const d = { ArrowUp: [0, -1], ArrowRight: [1, 0], ArrowDown: [0, 1], ArrowLeft: [-1, 0] }[e.key];
+    if (state.complete) return;
+    if (d) { e.preventDefault(); moveFocus(...d); }
+    else if ((e.key === 'Enter' || e.key === ' ') && state.focus) {
+      e.preventDefault();
+      initAudio();
+      const c = state.focus;
+      if (c.state === 'yard') tapYard(c); else if (c.state === 'track') tapTrack(c); else if (c.state === 'siding') tapSiding(c);
+    } else if (e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey) state.fastTarget = FAST_FORWARD;
+  });
+  canvas.addEventListener('keyup', (e) => { if (e.key.toLowerCase() === 'f') state.fastTarget = 1; });
 
   // ---------- Hint button ----------
   // Points at one useful move for a few seconds, then cools down briefly.
@@ -2611,7 +2023,9 @@
     // or not, whose color covers the most of the bottom. If it's boxed in,
     // `chain` lists the carts in its way, out to one that is free to leave,
     // and `lanes` the yard cells their paths cross.
-    const wanted = most([...state.carts.filter((c) => c.state === 'yard'), ...parked]);
+    // Of several in that color, take one that can go right now: parked, then
+    // free, then boxed in.
+    const wanted = most([...parked, ...free, ...state.carts.filter((c) => c.state === 'yard')]);
     const plenty = !!wanted && exp[wanted.role] >= PLENTY * 3;
     const chain = [], lanes = new Set();
     if (plenty && wanted.state === 'yard') {
@@ -2642,14 +2056,20 @@
     //     one whose home is in the wanted cart's way.
     if (!room && visible.length && plenty) {
       const full = !state.sidings.includes(null);
-      const pool = full && visible.some((c) => !inTheWay(c)) ? visible.filter((c) => !inTheWay(c)) : visible;
-      const slow = pool.reduce((a, c) => (exp[c.role] < exp[a.role] ? c : a));
-      if (exp[slow.role] * 4 < exp[wanted.role]) {
+      // Every cart gets one trip round first, or a busy yard just shuffles.
+      const tried = visible.filter((c) => !roleExposed(c.role) || !(state.time - c.since < LAP_SECONDS * 1.3));
+      const pool = full && tried.some((c) => !inTheWay(c)) ? tried.filter((c) => !inTheWay(c)) : tried;
+      const slow = pool.reduce((a, c) => (!a || exp[c.role] < exp[a.role] ? c : a), null);
+      if (slow && exp[slow.role] * 4 < exp[wanted.role]) {
         return { cart: slow, kind: 'track', text: 'THIS CART IS BARELY FILLING · TAP IT TO MAKE ROOM' };
       }
     }
     if (room && plenty) {
       if (wanted.state === 'siding') return { cart: wanted, kind: 'siding', text: 'ITS COLOR IS AT THE BOTTOM NOW · TAP TO SEND IT OUT' };
+      // boxed in with nowhere left to park: a parked cart that can fill now is
+      // a better move, and frees its siding
+      const ready = chain.length && !state.sidings.includes(null) && most(parked.filter((c) => exp[c.role] >= PLENTY));
+      if (ready) return { cart: ready, kind: 'siding', text: 'ITS COLOR IS AT THE BOTTOM NOW · TAP TO SEND IT OUT' };
       if (!chain.length) return { cart: wanted, kind: 'yard', text: 'THIS CART\'S COLOR IS AT THE BOTTOM · TAP IT' };
       return { cart: chain[chain.length - 1], kind: 'yard', text: 'THIS CART IS IN THE WAY · TAP IT TO CLEAR A PATH' };
     }
@@ -2662,7 +2082,9 @@
       // 3) only a trickle of a parked cart's color shows, and nothing else can go
       const trickle = parked.find((c) => roleExposed(c.role));
       if (trickle && !free.length) return { cart: trickle, kind: 'siding', text: 'ITS COLOR IS AT THE BOTTOM NOW · TAP TO SEND IT OUT' };
-      if (free.length) return { cart: free[0], kind: 'yard', text: 'NOTHING FREE MATCHES YET · THIS ONE CAN GET THINGS MOVING' };
+      // 3b) a cart that can collect is already on its way: give it a moment
+      const coming = state.carts.some((c) => ['track', 'queued', 'exiting', 'rolling'].includes(c.state) && c.reserved < c.cap && roleExposed(c.role));
+      if (free.length && !coming) return { cart: free[0], kind: 'yard', text: 'NOTHING FREE MATCHES YET · THIS ONE CAN GET THINGS MOVING' };
     }
     // 4) things are working: suggest speeding up
     return { cart: null, kind: '', text: 'ALL GOOD · HOLD AN EMPTY SPOT TO SPEED THINGS UP' };
@@ -2677,65 +2099,139 @@
     return null;
   }
   hintBtn.addEventListener('click', () => {
-    if (state.complete) return;
+    if (state.complete || state.paused || hintBtn.classList.contains('cooling')) return;
     const h = findHint();
+    if (h.cart) spoilClean(); // being told all is well doesn't count
+    buzz('hint');
     hint.cart = h.cart; hint.kind = h.kind; hint.until = performance.now() + HINT_SHOW;
     flashHint(h.text);
     hintBtn.classList.add('cooling');
     setTimeout(() => hintBtn.classList.remove('cooling'), HINT_COOLDOWN);
   });
 
+  // ---------- Modes ----------
+  // Journey: the numbered scenes. Daily: one scene per UTC date. Practice:
+  // five steady tiers. Each keeps its own place and its own save.
+  const practiceKey = (tier) => `sandfall.practice.${tier}.level`;
+  const practiceLevel = (tier) => Math.max(1, store.get(practiceKey(tier), 1) | 0);
+  const today = () => Kit.dailyDate(new Date()); // the UTC date
+  const solvedDays = () => Kit.completedDates(store.get('sandfall.daily.completed', []));
+  const goldScenes = () => { const g = store.get('sandfall.gold', []); return Array.isArray(g) ? g : []; };
+
+  function loadMode(mode, tier = state.tier) {
+    store.set('sandfall.mode', mode);
+    if (mode === 'daily') {
+      const day = today();
+      startRun('daily', Runs.dailyToOpen(day, Kit.dayOffset(day, -1), store.get(Runs.saveKey('daily'), null), solvedDays()), true);
+    } else if (mode === 'practice') {
+      store.set('sandfall.practice.tier', tier);
+      startRun('practice', practiceLevel(tier), true, tier);
+    } else startRun('journey', Math.max(0, store.get('sandfall.scene', 0) | 0), true);
+  }
+
   // ---------- Main menu & pause ----------
   // One menu serves as the title screen at launch and the pause screen
   // during play. While it's open the game is paused (still drawn, not run).
   const menuEl = $('menu');
-  const panes = { main: $('menuMain'), scenes: $('menuScenes'), settings: $('menuSettings'), games: $('menuGames'), confirm: $('menuConfirm') };
+  const PANES = ['menuMain', 'menuScenes', 'menuStats', 'menuHelp', 'menuSettings', 'menuGames', 'menuConfirm'];
   let menuMode = 'title';   // 'title' | 'pause'
   let confirmAction = null;
+  let opener = null;        // the button that opened a pane, to come back to
+  let keepFocus = false;    // false until the first tap, so launch draws no focus ring
 
-  const sceneName = sceneTitle;
-  const inProgress = () => state.collected > 0 || state.carts.some((c) => c.state !== 'yard');
+  const inProgress = () => !state.complete && (state.collected > 0 || state.carts.some((c) => c.state !== 'yard' && c.state !== 'bump'));
 
-  function showPane(name) {
-    for (const [k, el] of Object.entries(panes)) el.hidden = k !== name;
+  function showPane(id) {
+    const active = document.activeElement;
+    if (id !== 'menuMain' && active && $('menuMain').contains(active)) opener = active;
+    for (const p of PANES) $(p).hidden = p !== id;
+    const pane = $(id);
+    pane.scrollTop = 0;
+    const back = id === 'menuMain' && opener && !opener.hidden ? opener : null;
+    if (id === 'menuMain') opener = null;
+    const target = back || pane.querySelector('[tabindex="-1"]') || pane.querySelector('.menu-btn.primary') || pane.querySelector('button:not([hidden]), a[href]');
+    if (keepFocus && target) target.focus({ preventScroll: true });
   }
   function openMenu(mode) {
-    if (!menuEl.hidden) return;
+    if (!menuEl.hidden || state.rebuild) return;
     menuMode = mode;
     state.paused = true;
     state.fastTarget = 1;
     saveNow();
-    refreshMain();
-    showPane('main');
     menuEl.hidden = false;
+    for (const el of document.querySelectorAll('#card > :not(#menu)')) el.inert = true;
+    refreshMain();
+    showPane('menuMain');
   }
   function closeMenu() {
+    for (const el of document.querySelectorAll('#card > :not(#menu)')) el.inert = false;
+    const hadFocus = menuEl.contains(document.activeElement);
     menuEl.hidden = true;
     state.paused = false;
+    if (hadFocus) canvas.focus({ preventScroll: true });
     initAudio();
   }
+  const MODE_NOTES = {
+    journey: 'Scene after scene, at your own pace. No hearts and no timers: you can never get stuck.',
+    daily: '',
+    practice: 'Pick a difficulty and stay there. Each one keeps its own place and its own streak.',
+  };
   function refreshMain() {
-    const pct = Math.floor((state.collected / state.total) * 100);
-    const started = inProgress() || state.scene > 0 || store.get('sandfall.completed', []).length > 0;
-    $('mContinueLabel').textContent = menuMode === 'pause' ? 'RESUME' : started ? 'CONTINUE' : 'PLAY';
-    $('mContinueSub').textContent = `Scene ${state.scene + 1} · ${sceneName(state.scene)}${pct > 0 ? ` · ${pct}%` : ''}`;
-    $('mRestart').hidden = !(menuMode === 'pause' && inProgress());
-    $('mNew').hidden = !started;
-    $('menuTag').textContent = menuMode === 'pause' ? 'PAUSED' : 'A CALM SAND-SORTING PUZZLE';
+    const { mode } = state, pct = Math.floor((state.collected / state.total) * 100), playing = inProgress(), solved = mode === 'daily' && state.complete;
+    const stale = mode === 'daily' && state.which !== today();
+    const been = playing || (mode === 'journey' && (state.scene > 0 || store.get('sandfall.completed', []).length > 0)) || (mode === 'practice' && state.which > 1);
+    $('mContinueLabel').textContent = solved ? 'PLAY AGAIN' : menuMode === 'pause' && playing ? 'RESUME' : playing || (been && mode === 'journey') ? 'CONTINUE' : 'PLAY';
+    const name = mode === 'journey' ? `Scene ${state.scene + 1} · ${state.title}` : mode === 'daily' ? `${state.title}` : `${TIERS[state.tier].name} ${state.which} · ${state.title}`;
+    $('mContinueSub').textContent = solved ? 'Solved · new scene at midnight UTC' : `${name}${playing && pct > 0 ? ` · ${pct}%` : ''}`;
+    $('mRestart').hidden = !playing;
+    $('mNew').hidden = mode === 'daily' || !been;
+    $('mToday').hidden = !stale;
+    for (const b of $('modePicker').children) mark(b, b.dataset.mode === mode);
+    $('modeDescription').textContent = mode !== 'daily' ? MODE_NOTES[mode]
+      : stale ? `${state.which} · Yesterday's scene is still open. It counts for its own day.` : `${state.which} · One scene a day, the same for everyone (UTC).`;
+    $('practicePicker').hidden = mode !== 'practice';
+    $('practiceTier').value = state.tier;
+    $('menuTag').textContent = menuMode === 'pause' && playing ? 'PAUSED' : 'A CALM SAND-SORTING PUZZLE';
+    $('guideStart').disabled = state.complete;
   }
   function askConfirm(title, text, yesLabel, action) {
     $('confirmTitle').textContent = title;
     $('confirmText').textContent = text;
     $('confirmYes').textContent = yesLabel;
     confirmAction = action;
-    showPane('confirm');
+    showPane('menuConfirm');
   }
   function goToScene(i) {
-    if (i !== state.scene) {
+    if (state.mode !== 'journey' || i !== state.scene) {
       saveNow();                 // keep your place in the scene you're leaving
+      endTutorial(false);
+      store.set('sandfall.mode', 'journey');
       startScene(i, true);
     }
     closeMenu();
+  }
+
+  // ---------- My Progress ----------
+  function showStats() {
+    const stats = Kit.dailyStats(solvedDays(), today());
+    $('statTotal').textContent = stats.total;
+    $('statCurrent').textContent = stats.current;
+    $('statLongest').textContent = stats.longest;
+    $('statScenes').textContent = store.get('sandfall.completed', []).length;
+    $('statGold').textContent = goldScenes().length;
+    $('statPractice').textContent = TIER_IDS.reduce((a, t) => a + practiceLevel(t) - 1, 0);
+    $('statClean').textContent = Math.max(Runs.parseBank(store.get('sandfall.streak', null)).bestStreak,
+      ...TIER_IDS.map((t) => Runs.parseBank(store.get(Runs.bankKey('practice', t), null)).bestStreak));
+    $('dailyCalendar').replaceChildren(...stats.calendar.map((day) => {
+      const cell = document.createElement('span');
+      cell.className = 'calendar-day' + (day.complete ? ' complete' : '') + (day.today ? ' today' : '');
+      cell.textContent = day.date.slice(8);
+      cell.title = `${day.date} · ${day.complete ? 'Solved' : 'Not solved'}`;
+      cell.setAttribute('aria-label', cell.title + (day.today ? ' · Today' : ''));
+      cell.setAttribute('role', 'listitem');
+      return cell;
+    }));
+    showPane('menuStats');
   }
 
   // ---------- Scene gallery ----------
@@ -2744,10 +2240,9 @@
   const thumbCache = new Map();
   function sceneThumb(index) {
     if (thumbCache.has(index)) return thumbCache.get(index);
-    const { pal, values } = buildPicture(index);
+    const { pal, values } = buildPicture(journeySpec(index));
     const rgb = paletteRGB32(pal);
-    const c = document.createElement('canvas');
-    c.width = COLS; c.height = ROWS;
+    const c = newCanvas(COLS, ROWS);
     const cx = c.getContext('2d');
     const img = cx.createImageData(COLS, ROWS);
     const px = new Uint32Array(img.data.buffer);
@@ -2762,33 +2257,35 @@
   function buildSceneList() {
     const list = $('sceneList');
     list.innerHTML = '';
-    const done = new Set(store.get('sandfall.completed', []));
-    const unlocked = Math.max(store.get('sandfall.unlocked', 0), state.scene, ...[...done].map((d) => d + 1));
+    const done = new Set(store.get('sandfall.completed', [])), gold = new Set(goldScenes());
+    const here = state.mode === 'journey' ? state.scene : store.get('sandfall.scene', 0);
+    const unlocked = Math.max(store.get('sandfall.unlocked', 0), here, ...[...done].map((d) => d + 1));
     $('galleryCount').textContent = done.size
-      ? `${done.size} ${done.size === 1 ? 'PICTURE' : 'PICTURES'} FINISHED`
+      ? `${done.size} ${done.size === 1 ? 'PICTURE' : 'PICTURES'} FINISHED${gold.size ? ` · ${gold.size} IN GOLD` : ''}`
       : 'FINISH A SCENE TO START YOUR COLLECTION';
     for (let i = 0; i <= unlocked + 1; i++) {
       const locked = i > unlocked;
-      const isDone = done.has(i), current = i === state.scene;
-      const f = current ? state.collected / state.total : savedProgress(i);
+      const isDone = done.has(i), current = i === here;
+      const f = current && state.mode === 'journey' ? state.collected / state.total : savedProgress(i);
       let status;
       if (locked) status = 'LOCKED';
-      else if (current) status = `PLAYING${f > 0 ? ` · ${Math.floor(f * 100)}%` : ''}`;
+      else if (current) status = `${state.mode === 'journey' ? 'PLAYING' : 'YOU ARE HERE'}${f > 0 ? ` · ${Math.floor(f * 100)}%` : ''}`;
       else if (f > 0) status = `${Math.floor(f * 100)}%`;
-      else if (isDone) status = 'FINISHED · PLAY AGAIN';
+      else if (gold.has(i)) status = 'GOLD FRAME';
+      else if (isDone) status = 'FINISHED';
       else status = 'NEW';
 
       const b = document.createElement('button');
-      b.className = 'tile' + (isDone ? ' done' : '') + (current ? ' current' : '') + (locked ? ' locked' : '');
-      b.setAttribute('aria-label', `Scene ${i + 1}, ${sceneName(i)}, ${status.toLowerCase()}`);
+      b.className = 'tile' + (isDone ? ' done' : '') + (gold.has(i) ? ' gold' : '') + (current ? ' current' : '') + (locked ? ' locked' : '');
+      b.setAttribute('aria-label', `Scene ${i + 1}, ${sceneTitle(i)}, ${status.toLowerCase()}${gold.has(i) && status !== 'GOLD FRAME' ? ', gold frame' : ''}`);
       b.innerHTML = `
         <span class="tile-img">
           <img alt="" class="loading" data-scene="${i}" />
-          ${isDone ? '<span class="tile-badge" aria-hidden="true">✓</span>' : ''}
+          ${isDone ? `<span class="tile-badge" aria-hidden="true">${gold.has(i) ? '★' : '✓'}</span>` : ''}
           ${locked ? `<span class="tile-lock">${LOCK_SVG}</span>` : ''}
           ${!locked && f > 0 ? `<span class="tile-bar"><i style="width:${Math.max(3, f * 100)}%"></i></span>` : ''}
         </span>
-        <span class="tile-name"><b>${i + 1}</b> ${sceneName(i)}</span>
+        <span class="tile-name"><b>${i + 1}</b> ${sceneTitle(i)}</span>
         <span class="tile-status">${status}</span>`;
       b.addEventListener('click', () => {
         if (!locked) { goToScene(i); return; }
@@ -2803,7 +2300,7 @@
     const imgs = [...list.querySelectorAll('img[data-scene]')];
     const fill = () => {
       const img = imgs.shift();
-      if (!img || panes.scenes.hidden) return;
+      if (!img || $('menuScenes').hidden) return;
       img.src = sceneThumb(+img.dataset.scene);
       img.classList.remove('loading');
       setTimeout(fill, 0);
@@ -2811,90 +2308,188 @@
     setTimeout(fill, 30);
   }
 
-  function refreshSettings() {
-    for (const b of $('segSymbols').children) b.classList.toggle('on', b.dataset.v === (state.symbols ? 'on' : 'off'));
-    for (const b of $('segSound').children) b.classList.toggle('on', b.dataset.v === (audio.muted ? 'off' : 'on'));
-    for (const b of $('segAmbient').children) b.classList.toggle('on', b.dataset.v === (audio.ambient ? 'on' : 'off'));
-    for (const b of $('segTheme').children) b.classList.toggle('on', b.dataset.v === themePref);
+  // ---------- Settings ----------
+  function mark(b, on) {
+    b.classList.toggle('on', on);
+    b.setAttribute(b.getAttribute('role') === 'radio' ? 'aria-checked' : 'aria-pressed', String(on));
   }
-  $('segSound').addEventListener('click', (e) => {
-    const v = e.target.dataset && e.target.dataset.v;
-    if (v) { setMuted(v === 'off'); refreshSettings(); }
+  const onOff = (v) => (v ? 'on' : 'off');
+  function refreshSettings() {
+    const now = {
+      segSymbols: onOff(state.symbols), segSound: onOff(!audio.muted), segAmbient: onOff(audio.ambient), segTheme: themePref,
+      segText: largeText ? 'large' : 'standard', segHaptics: onOff(feedback.haptics), segEffects: onOff(effects),
+    };
+    for (const [id, v] of Object.entries(now)) for (const b of $(id).children) mark(b, b.dataset.v === v);
+    for (const b of $('segHaptics').children) b.disabled = !feedback.hapticsSupported;
+    for (const b of $('lookList').children) {
+      mark(b, b.dataset.id === look.id);
+      b.tabIndex = b.dataset.id === look.id ? 0 : -1;
+      Looks.drawPreview(b.querySelector('canvas'), b.dataset.id, T.dark);
+    }
+  }
+  const choose = (id, fn) => $(id).addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-v]');
+    if (b) { fn(b.dataset.v); refreshSettings(); }
   });
-  $('segAmbient').addEventListener('click', (e) => {
-    const v = e.target.dataset && e.target.dataset.v;
-    if (v) { setAmbient(v === 'on'); refreshSettings(); }
+  choose('segSound', (v) => setMuted(v === 'off'));
+  choose('segAmbient', (v) => setAmbient(v === 'on'));
+  choose('segSymbols', (v) => { state.symbols = v === 'on'; store.set('sandfall.symbols', state.symbols); sprites.clear(); });
+  choose('segTheme', setThemePref);
+  choose('segText', (v) => {
+    largeText = v === 'large';
+    store.set('sandfall.text', v);
+    if (largeText) root.dataset.text = 'large'; else delete root.dataset.text;
   });
-  $('segSymbols').addEventListener('click', (e) => {
-    const v = e.target.dataset && e.target.dataset.v;
-    if (v) { state.symbols = v === 'on'; store.set('sandfall.symbols', state.symbols); refreshSettings(); }
+  choose('segHaptics', (v) => { feedback.setHaptics(v === 'on'); store.set('sandfall.haptics', v === 'on'); buzz('clear'); });
+  choose('segEffects', (v) => { effects = v === 'on'; store.set('sandfall.effects', effects); });
+  $('hapticsNote').textContent = !feedback.hapticsSupported ? 'Haptics are not available on this device or browser.'
+    : feedback.hapticsAreTicks ? 'On iPhone, haptics are one light tap as you play (iOS 18 or later). Off when Reduce Motion is active.'
+    : 'A light buzz as carts roll out, bump and finish. Off when Reduce Motion is active.';
+  $('lookList').replaceChildren(...Looks.LOOKS.map((l) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'look-choice';
+    b.dataset.id = l.id;
+    b.setAttribute('role', 'radio');
+    b.innerHTML = `<span class="look-preview look-${l.id}" aria-hidden="true"><canvas width="390" height="198"></canvas></span><span class="look-label"><strong>${l.name}</strong><small>${l.description}</small></span>`;
+    b.addEventListener('click', () => { setLook(l.id); refreshSettings(); });
+    return b;
+  }));
+  $('lookList').addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const all = [...$('lookList').children], i = all.findIndex((b) => b.dataset.id === look.id);
+    const next = all[(i + step + all.length) % all.length];
+    next.click(); next.focus();
   });
-  $('segTheme').addEventListener('click', (e) => {
-    const v = e.target.dataset && e.target.dataset.v;
-    if (v) { setThemePref(v); refreshSettings(); }
-  });
+  for (const el of [canvas, $('hintBtn'), $('segHaptics').firstElementChild]) feedback.tickOnTap(el);
 
-  $('pauseBtn').addEventListener('click', () => openMenu('pause'));
-  $('mContinue').addEventListener('click', () => { closeMenu(); maybeStartTutorial(); });
-  $('mTutorial').addEventListener('click', () => { closeMenu(); startTutorial(); });
-  $('mRestart').addEventListener('click', () =>
-    askConfirm('Restart this scene?', 'Your progress in this scene will be lost.', 'RESTART', () => {
+  // ---------- Menu buttons ----------
+  const on = (id, fn) => $(id).addEventListener('click', fn);
+  on('pauseBtn', () => openMenu('pause'));
+  on('mContinue', () => {
+    if (state.mode === 'daily' && state.complete) {
+      if (state.which === today()) startRun('daily', state.which); else loadMode('daily');
+    }
+    closeMenu();
+    maybeStartTutorial();
+  });
+  $('modePicker').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-mode]');
+    if (!b || b.dataset.mode === state.mode) return;
+    saveNow();
+    endTutorial(false);
+    loadMode(b.dataset.mode);
+    refreshMain();
+  });
+  $('practiceTier').addEventListener('change', (e) => {
+    saveNow();
+    endTutorial(false);
+    loadMode('practice', e.target.value);
+    refreshMain();
+  });
+  on('mToday', () => askConfirm('Move on to today\'s scene?', state.complete ? 'A new scene is ready.' : 'Yesterday\'s scene will close where you left it.', 'TODAY\'S SCENE', () => {
+    clearSave();
+    loadMode('daily');
+    closeMenu();
+  }));
+  on('mRestart', () =>
+    askConfirm('Restart this scene?', 'Your progress in this scene will be lost. It also starts a fresh clean run.', 'RESTART', () => {
       clearSave();
-      startScene(state.scene);
+      endTutorial(false);
+      startRun(state.mode, state.which);
       closeMenu();
     }));
-  $('mNew').addEventListener('click', () =>
-    askConfirm('Start a new game?', 'This clears all your saved progress and starts again from Scene 1.', 'START OVER', () => {
-      for (let i = 0; i < 500; i++) clearSave(i);
-      store.remove('sandfall.completed');
-      store.remove('sandfall.unlocked');
+  on('mNew', () => {
+    if (state.mode === 'practice') {
+      const name = TIERS[state.tier].name;
+      askConfirm(`Start ${name} again from 1?`, `Only your ${name} practice count and its streak are reset.`, 'START OVER', () => {
+        for (const k of [Runs.saveKey('practice', state.tier), practiceKey(state.tier), bankKey()]) store.remove(k);
+        startRun('practice', 1);
+        closeMenu();
+      });
+      return;
+    }
+    askConfirm('Start a new game?', 'This clears your Journey: every finished scene, gold frame and saved place. Daily and Practice are kept.', 'START OVER', () => {
+      for (let i = 0; i < 500; i++) store.remove(Runs.saveKey('journey', i));
+      for (const k of ['completed', 'unlocked', 'gold', 'streak']) store.remove(`sandfall.${k}`);
       startScene(0);
       closeMenu();
-    }));
-  $('mScenes').addEventListener('click', () => { buildSceneList(); showPane('scenes'); });
-  $('mSettings').addEventListener('click', () => { refreshSettings(); showPane('settings'); });
-  $('mGames').addEventListener('click', () => showPane('games'));
-  $('confirmYes').addEventListener('click', () => { const a = confirmAction; confirmAction = null; if (a) a(); });
-  menuEl.addEventListener('click', (e) => { if (e.target.closest('[data-back]')) { refreshMain(); showPane('main'); } });
+    });
+  });
+  on('mScenes', () => { buildSceneList(); showPane('menuScenes'); });
+  on('mStats', showStats);
+  on('mHelp', () => showPane('menuHelp'));
+  on('mSettings', () => { refreshSettings(); showPane('menuSettings'); });
+  on('mGames', () => showPane('menuGames'));
+  on('guideStart', () => { closeMenu(); startTutorial(); });
+  on('confirmYes', () => { const a = confirmAction; confirmAction = null; if (a) a(); });
+  const backToMain = () => { refreshMain(); showPane('menuMain'); };
+  menuEl.addEventListener('click', (e) => { if (e.target.closest('[data-back]')) backToMain(); });
+  window.addEventListener('pointerdown', () => { keepFocus = true; }, { once: true });
 
-  // Esc pauses and resumes on a keyboard.
+  // Esc pauses and resumes on a keyboard; H asks for a hint.
   window.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
-    if (menuEl.hidden) openMenu('pause');
-    else if (!panes.main.hidden) closeMenu();
-    else { refreshMain(); showPane('main'); }
+    keepFocus = true;
+    if (!doneEl.hidden || !$('installSheet').hidden) return;
+    if (e.key === 'Escape') {
+      if (menuEl.hidden) openMenu('pause');
+      else if (!$('menuMain').hidden) closeMenu();
+      else backToMain();
+    } else if (e.key.toLowerCase() === 'h' && !e.metaKey && !e.ctrlKey && menuEl.hidden) hintBtn.click();
   });
 
   // ---------- Boot ----------
-  new ResizeObserver(() => layout()).observe(stage);
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
+  let idle = 0;
+  applyTheme();
+  new ResizeObserver(() => { layout(); showSceneName(); idle = 0; }).observe(stage);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { showSceneName(); idle = 0; });
   migrateOldSave();
-  startScene(store.get('sandfall.scene', 0), true);
+  {
+    const tier = store.get('sandfall.practice.tier', 'easy'), mode = store.get('sandfall.mode', 'journey');
+    if (TIER_IDS.includes(tier)) state.tier = tier;
+    loadMode(Runs.MODES.includes(mode) ? mode : 'journey');
+  }
   openMenu('title');
 
   // Autosave every few seconds while something is changing, and whenever the
   // app is hidden or closed (switching apps, locking the phone, closing the tab).
   setInterval(() => { if (saveSignature() !== lastSaveSig) saveNow(); }, 3000);
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) return;
+    if (!document.hidden) { if (!menuEl.hidden && !$('menuMain').hidden) refreshMain(); return; }
     saveNow();
     if (audio.ctx && audio.ctx.state === 'running') audio.ctx.suspend(); // silent in the background; the next tap resumes it
     if (!state.complete) openMenu('pause'); // come back to a paused game, not one that ran without you
   });
   window.addEventListener('pagehide', saveNow);
 
+  // If play runs well under 60 frames a second for a couple of seconds, draw
+  // with fewer pixels (never below 1.5x). Smooth matters more than razor sharp.
+  let slow = 0;
+  function watchSpeed(ms) {
+    slow = ms > 24 && ms < 250 ? slow + 1 : Math.max(0, slow - 2);
+    if (slow < 90 || L.dpr <= 1.5) return;
+    slow = 0;
+    maxSharpness = L.dpr > 2 ? 2 : 1.5;
+    layout();
+  }
+
   let last = performance.now();
   function frame(now) {
+    if (!state.paused) watchSpeed(now - last);
     const real = Math.min(0.05, (now - last) / 1000);
     last = now;
     state.timeScale += (state.fastTarget - state.timeScale) * Math.min(1, real * 6); // smooth ramp
     const dt = real * api.speed * state.timeScale;
     if (state.paused) updateAudio(0, real); // let the pouring sound fade out
-    else { step(dt); updateTutorial(real); }
-    draw();
+    else { step(dt); updateTutorial(real); idle = 0; }
+    // behind the menu nothing moves, so a few frames a second are plenty
+    if (idle++ % 10 === 0) draw();
     requestAnimationFrame(frame);
   }
-  const api = { state, tut, hint, findHint, startTutorial, layout: L, thumb: (i) => sceneThumb(i), title: (i) => sceneTitle(i), startScene, step, difficulty, speed: 1, tapYard, tapTrack, tapSiding, trackCount, openMenu, closeMenu };
+  const api = { state, tut, hint, findHint, startTutorial, layout: L, thumb: sceneThumb, title: sceneTitle, startScene, startRun, loadMode, saveNow, step, draw, difficulty,
+    speed: 1, tapYard, tapTrack, tapSiding, trackCount, openMenu, closeMenu, setLook, setThemePref };
   window.sandfall = api;
   requestAnimationFrame(frame);
 })();
