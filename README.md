@@ -60,6 +60,7 @@ Plain HTML, CSS and JavaScript. It needs no build step and no dependencies.
 ## Files
 | File | What's in it |
 |---|---|
+| `more-games.js`, `more-games.css` | The small picture of a sibling game beside the progress bar, and the line that slides out now and then: its wording and how often. The same in all five games |
 | `scenes.js` | Landscapes, palettes, the difficulty curve, which carts exist and how the yard is packed; which seed each Journey, Daily and Practice scene uses |
 | `looks.js` | The themes: colors, frames, tracks, yards, carts, particles, and the miniatures in Settings |
 | `runs.js` | Clean runs, streaks, and which save belongs to which mode |
