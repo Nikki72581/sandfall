@@ -45,7 +45,7 @@ To retune a theme, start with `TOKENS` in `looks.js`. The page's scenery is at t
 
 **Fast forward:** press and hold any empty spot on the board to run the game at 3x speed; let go to ease back to normal.
 
-**Haptics and effects:** Settings → Haptic feedback adds a light buzz (Android) or tick (iPhone, iOS 18 or later) as you play; it is off until you turn it on. Ambient effects turns the drifting and falling pieces on or off. If the device asks for Reduce Motion, all decoration is off and the finished picture simply fades in.
+**Haptics and effects:** Settings → Haptic feedback adds a light buzz (Android) or tick (iPhone, iOS 18 or later) as you play; it is on unless you turn it off. Ambient effects turns the drifting and falling pieces on or off. If the device asks for Reduce Motion, all decoration is off and the finished picture simply fades in.
 
 **Keyboard:** with the board focused, the arrow keys move between carts, Enter or Space taps one, and holding F fast-forwards. H asks for a hint, Esc opens the menu.
 

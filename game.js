@@ -298,8 +298,9 @@
     const W = cssW / scale, H = cssH / scale;
     L.W = W; L.H = H; L.dpr = dpr; L.scale = scale;
 
-    // Picture gets up to ~38% of the height, limited by width.
-    const cell = Math.min((W - 8 - 2 * FRAME_W) / COLS, (H * 0.38) / ROWS);
+    // Picture gets up to ~38% of the height (less on very short screens, so the
+    // carts stay tappable), limited by width.
+    const cell = Math.min((W - 8 - 2 * FRAME_W) / COLS, (H * (scale < 0.7 ? 0.32 : 0.38)) / ROWS);
     L.cell = cell;
     L.picW = cell * COLS; L.picH = cell * ROWS;
     L.frameW = L.picW + 2 * FRAME_W; L.frameH = L.picH + 2 * FRAME_W;
@@ -1404,7 +1405,7 @@
       if (k <= 0 || k >= 1) continue;
       const y = lerp(L.frameY + L.frameH * 0.4, L.H + 90, ease(k)), h = 110, rgb = mixRGB(state.party === 'calm' ? Looks.PIECES[look.id].ring[T.dark ? 1 : 0] : '#f3cd6a', 0.25).join();
       const gr = ctx.createLinearGradient(0, y - h, 0, y + 26);
-      gr.addColorStop(0, `rgba(${rgb},0)`); gr.addColorStop(0.8, `rgba(${rgb},${0.42 * (1 - k * 0.6)})`); gr.addColorStop(0.9, `rgba(255,255,250,${0.5 * (1 - k * 0.6)})`); gr.addColorStop(1, `rgba(${rgb},0)`);
+      gr.addColorStop(0, `rgba(${rgb},0)`); gr.addColorStop(0.8, `rgba(${rgb},${0.26 * (1 - k * 0.6)})`); gr.addColorStop(0.9, `rgba(255,255,250,${0.26 * (1 - k * 0.6)})`); gr.addColorStop(1, `rgba(${rgb},0)`);
       ctx.fillStyle = gr;
       ctx.fillRect(0, Math.max(y - h, L.frameY + L.frameH), L.W, h + 26);
     }
@@ -1794,9 +1795,9 @@
   soundBtn.addEventListener('click', () => setMuted(!audio.muted));
   showMuted();
 
-  // Haptics: a light touch on Android, a tick on iPhone. Off until switched on.
+  // Haptics: a light touch on Android, a tick on iPhone. On unless switched off.
   const feedback = new Kit.Feedback();
-  feedback.setHaptics(store.get('sandfall.haptics', false));
+  feedback.setHaptics(store.get('sandfall.haptics', true));
   function buzz(cue) { if (feedback.haptics && !calm() && !document.hidden) feedback.buzz(cue); }
 
   // ---------- Guided introduction ----------
