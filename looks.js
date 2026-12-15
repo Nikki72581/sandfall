@@ -23,7 +23,7 @@
 
   const LOOKS = [
     { id: 'classic', name: 'Classic Paper', description: 'Brass rails on warm paper' },
-    { id: 'garden', name: 'Caterpillar Garden', description: 'A mown yard with a leafy hedge' },
+    { id: 'garden', name: 'Garden', description: 'A mown yard with a leafy hedge' },
     { id: 'candy', name: 'Candy Shop', description: 'Candy-cane rails on pink icing' },
     { id: 'cabin', name: 'Woodland Cabin', description: 'Plank yard and timber frame' },
     { id: 'winter', name: 'Winter Frost', description: 'Icy rails across fresh snow' },
