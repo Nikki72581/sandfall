@@ -17,10 +17,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=20" />
-  <link rel="stylesheet" href="more-games.css?v=20" />
+  <link rel="stylesheet" href="style.css?v=21" />
+  <link rel="stylesheet" href="more-games.css?v=21" />
   <!-- Old address to new address, with the player's progress. Must run before anything reads the saves. -->
-  <script src="move-home.js?v=20"></script>
+  <script src="move-home.js?v=21"></script>
   <script>
     // Pick the theme, light or dark, and text size before the first paint so there's no flash.
     try {
@@ -100,7 +100,6 @@
           <button class="menu-btn primary" id="mContinue"><span id="mContinueLabel">Continue</span><small id="mContinueSub"></small></button>
           <button class="menu-btn" id="mPlace" hidden>Back to your scene</button>
           <button class="menu-btn" id="mToday" hidden>Go to today's scene</button>
-          <button class="menu-btn" id="mRestart">Restart scene</button>
           <button class="menu-btn" id="mScenes">Scene gallery</button>
           <button class="menu-btn" id="mStats">My progress</button>
           <button class="menu-btn" id="mHelp">How to play</button>
@@ -110,7 +109,10 @@
             <!-- Shown only when the game can be installed and isn't already -->
             <button class="menu-btn small" id="installBtn" hidden>Install app</button>
           </div>
-          <button class="menu-btn quiet" id="mNew">New game</button>
+          <div class="menu-row menu-reset">
+            <button class="menu-btn quiet" id="mRestart">Restart scene</button>
+            <button class="menu-btn quiet" id="mNew">New game</button>
+          </div>
         </div>
       </div>
 
@@ -257,8 +259,8 @@
         <h3 class="confirm-title" id="confirmTitle"></h3>
         <p class="confirm-text" id="confirmText"></p>
         <div class="menu-buttons">
-          <button class="menu-btn primary" id="confirmYes">Yes</button>
-          <button class="menu-btn" data-back>Cancel</button>
+          <button class="menu-btn primary" data-back>Cancel</button>
+          <button class="menu-btn" id="confirmYes">Yes</button>
         </div>
       </div>
     </section>
@@ -290,12 +292,12 @@
     </div>
   </div>
 
-  <script src="shared.js?v=20"></script>
-  <script src="scenes.js?v=20"></script>
-  <script src="looks.js?v=20"></script>
-  <script src="runs.js?v=20"></script>
-  <script src="game.js?v=20"></script>
-  <script src="more-games.js?v=20"></script>
-  <script src="pwa.js?v=20"></script>
+  <script src="shared.js?v=21"></script>
+  <script src="scenes.js?v=21"></script>
+  <script src="looks.js?v=21"></script>
+  <script src="runs.js?v=21"></script>
+  <script src="game.js?v=21"></script>
+  <script src="more-games.js?v=21"></script>
+  <script src="pwa.js?v=21"></script>
 </body>
 </html>
