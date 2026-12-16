@@ -17,8 +17,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=15" />
-  <link rel="stylesheet" href="more-games.css?v=15" />
+  <link rel="stylesheet" href="style.css?v=16" />
+  <link rel="stylesheet" href="more-games.css?v=16" />
   <script>
     // Pick the theme, light or dark, and text size before the first paint so there's no flash.
     try {
@@ -42,8 +42,8 @@
         </button>
       </div>
       <div class="titles">
-        <h1>SANDFALL</h1>
-        <p class="sub" id="sceneName">RIVER VALLEY · COLOR HARVEST</p>
+        <h1>Sandfall</h1>
+        <p class="sub" id="sceneName">River valley · Color harvest</p>
       </div>
       <div class="actions">
         <button class="icon-btn" id="soundBtn" aria-label="Toggle sound" title="Sound">
@@ -72,76 +72,76 @@
       <aside class="guide coach" id="coach" aria-live="polite" hidden>
         <div><h2 id="coachStep"></h2><p id="coachText"></p></div>
         <div class="coach-actions">
-          <button type="button" class="guide-skip coach-next" id="coachNext">NEXT</button>
-          <button type="button" class="guide-skip" id="coachSkip">SKIP</button>
+          <button type="button" class="guide-skip coach-next" id="coachNext">Next</button>
+          <button type="button" class="guide-skip" id="coachSkip">Skip</button>
         </div>
       </aside>
     </section>
 
-    <p class="hint" id="hint" role="status" aria-live="polite">TAP A CART · IT ROLLS WHERE ITS ARROW POINTS</p>
+    <p class="hint" id="hint" role="status" aria-live="polite">Tap a cart · It rolls where its arrow points</p>
     <p class="sr-only" id="say" aria-live="polite"></p>
 
     <!-- Main menu: the title screen at launch, and the pause screen during play -->
     <section class="menu" id="menu" hidden>
       <div class="menu-pane" id="menuMain">
         <img class="menu-logo" src="icons/icon.svg" alt="" />
-        <h2 class="menu-title">SANDFALL</h2>
-        <p class="menu-tag" id="menuTag">A CALM SAND-SORTING PUZZLE</p>
+        <h2 class="menu-title">Sandfall</h2>
+        <p class="menu-tag" id="menuTag">A calm sand-sorting puzzle</p>
         <div class="seg mode-picker" id="modePicker" role="group" aria-label="Game mode">
-          <button type="button" data-mode="journey" aria-pressed="true">JOURNEY</button><button type="button" data-mode="daily" aria-pressed="false">DAILY</button><button type="button" data-mode="practice" aria-pressed="false">PRACTICE</button>
+          <button type="button" data-mode="journey" aria-pressed="true">Journey</button><button type="button" data-mode="daily" aria-pressed="false">Daily</button><button type="button" data-mode="practice" aria-pressed="false">Practice</button>
         </div>
         <p class="mode-description" id="modeDescription"></p>
         <label class="practice-picker" id="practicePicker" hidden>Difficulty
           <select id="practiceTier"><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option><option value="expert">Expert</option><option value="extreme">Extreme</option></select>
         </label>
         <div class="menu-buttons">
-          <button class="menu-btn primary" id="mContinue"><span id="mContinueLabel">CONTINUE</span><small id="mContinueSub"></small></button>
-          <button class="menu-btn" id="mPlace" hidden>BACK TO YOUR SCENE</button>
-          <button class="menu-btn" id="mToday" hidden>GO TO TODAY'S SCENE</button>
-          <button class="menu-btn" id="mRestart">RESTART SCENE</button>
-          <button class="menu-btn" id="mScenes">SCENE GALLERY</button>
-          <button class="menu-btn" id="mStats">MY PROGRESS</button>
-          <button class="menu-btn" id="mHelp">HOW TO PLAY</button>
-          <button class="menu-btn" id="mSettings">SETTINGS</button>
+          <button class="menu-btn primary" id="mContinue"><span id="mContinueLabel">Continue</span><small id="mContinueSub"></small></button>
+          <button class="menu-btn" id="mPlace" hidden>Back to your scene</button>
+          <button class="menu-btn" id="mToday" hidden>Go to today's scene</button>
+          <button class="menu-btn" id="mRestart">Restart scene</button>
+          <button class="menu-btn" id="mScenes">Scene gallery</button>
+          <button class="menu-btn" id="mStats">My progress</button>
+          <button class="menu-btn" id="mHelp">How to play</button>
+          <button class="menu-btn" id="mSettings">Settings</button>
           <div class="menu-row">
-            <button class="menu-btn small" id="mGames">MORE GAMES</button>
+            <button class="menu-btn small" id="mGames">More games</button>
             <!-- Shown only when the game can be installed and isn't already -->
-            <button class="menu-btn small" id="installBtn" hidden>INSTALL APP</button>
+            <button class="menu-btn small" id="installBtn" hidden>Install app</button>
           </div>
-          <button class="menu-btn quiet" id="mNew">NEW GAME</button>
+          <button class="menu-btn quiet" id="mNew">New game</button>
         </div>
       </div>
 
       <div class="menu-pane wide" id="menuScenes" hidden>
-        <p class="menu-eyebrow">SCENE GALLERY</p>
+        <p class="menu-eyebrow">Scene gallery</p>
         <p class="gallery-count" id="galleryCount" role="status"></p>
         <div class="gallery" id="sceneList"></div>
-        <button class="menu-btn back" data-back>BACK</button>
+        <button class="menu-btn back" data-back>Back</button>
       </div>
 
       <div class="menu-pane" id="menuStats" hidden>
-        <p class="menu-eyebrow">MY PROGRESS</p>
+        <p class="menu-eyebrow">My progress</p>
         <h3 class="confirm-title">A little progress every day</h3>
         <div class="stat-grid" aria-label="Daily scene statistics">
-          <div><strong id="statTotal">0</strong><span>DAILY SOLVED</span></div>
-          <div><strong id="statCurrent">0</strong><span>DAY STREAK</span></div>
-          <div><strong id="statLongest">0</strong><span>BEST STREAK</span></div>
+          <div><strong id="statTotal">0</strong><span>Daily solved</span></div>
+          <div><strong id="statCurrent">0</strong><span>Day streak</span></div>
+          <div><strong id="statLongest">0</strong><span>Best streak</span></div>
         </div>
-        <p class="menu-eyebrow calendar-label">LAST 14 DAYS · UTC</p>
+        <p class="menu-eyebrow calendar-label">Last 14 days · UTC</p>
         <div class="daily-calendar" id="dailyCalendar" role="list" aria-label="Daily scenes, last 14 days"></div>
         <p class="setting-note">Filled dates are solved. An outline marks today.</p>
         <div class="stat-grid campaign-stats">
-          <div><strong id="statScenes">0</strong><span>PICTURES FINISHED</span></div>
-          <div><strong id="statGold">0</strong><span>IN A GOLD FRAME</span></div>
-          <div><strong id="statPractice">0</strong><span>PRACTICE SCENES</span></div>
-          <div><strong id="statClean">0</strong><span>BEST CLEAN STREAK</span></div>
+          <div><strong id="statScenes">0</strong><span>Pictures finished</span></div>
+          <div><strong id="statGold">0</strong><span>In a gold frame</span></div>
+          <div><strong id="statPractice">0</strong><span>Practice scenes</span></div>
+          <div><strong id="statClean">0</strong><span>Best clean streak</span></div>
         </div>
         <p class="setting-note">Progress is stored on this device.</p>
-        <button class="menu-btn back" data-back>BACK</button>
+        <button class="menu-btn back" data-back>Back</button>
       </div>
 
       <div class="menu-pane" id="menuHelp" hidden>
-        <p class="menu-eyebrow">HOW TO PLAY</p>
+        <p class="menu-eyebrow">How to play</p>
         <h3 class="confirm-title">Fill the carts with sand</h3>
         <ol class="steps help-steps">
           <li>Tap a cart in the yard. It rolls the way its arrow points, if nothing is in front of it.</li>
@@ -152,7 +152,7 @@
           <li>Finish without a bump, a hint or a cart sent back and the picture gets a gold frame. Three clean runs in a row add an extra siding to the next scene.</li>
           <li>Journey goes from scene to scene, Daily has one shared scene per UTC date, and Practice stays at the difficulty you pick.</li>
         </ol>
-        <div class="menu-buttons"><button class="menu-btn primary" id="guideStart">GUIDE ME</button><button class="menu-btn" data-back>BACK</button></div>
+        <div class="menu-buttons"><button class="menu-btn primary" id="guideStart">Guide me</button><button class="menu-btn" data-back>Back</button></div>
       </div>
 
       <div class="menu-pane settings-pane" id="menuSettings" hidden>
@@ -160,7 +160,7 @@
           <button type="button" class="icon-btn pane-back" data-back aria-label="Back to the menu" title="Back">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
           </button>
-          <h2 class="menu-eyebrow pane-title" id="settingsTitle" tabindex="-1">SETTINGS</h2>
+          <h2 class="menu-eyebrow pane-title" id="settingsTitle" tabindex="-1">Settings</h2>
           <span aria-hidden="true"></span>
         </div>
 
@@ -172,20 +172,20 @@
         <div class="setting">
           <span class="setting-label" id="lblTheme">Appearance</span>
           <div class="seg" id="segTheme" role="group" aria-labelledby="lblTheme">
-            <button type="button" data-v="auto">AUTO</button><button type="button" data-v="light">LIGHT</button><button type="button" data-v="dark">DARK</button>
+            <button type="button" data-v="auto">Auto</button><button type="button" data-v="light">Light</button><button type="button" data-v="dark">Dark</button>
           </div>
         </div>
         <p class="setting-note">Auto follows your device's light or dark setting.</p>
         <div class="setting">
           <span class="setting-label" id="lblText">Text size</span>
           <div class="seg" id="segText" role="group" aria-labelledby="lblText">
-            <button type="button" data-v="standard">STANDARD</button><button type="button" data-v="large">LARGE</button>
+            <button type="button" data-v="standard">Standard</button><button type="button" data-v="large">Large</button>
           </div>
         </div>
         <div class="setting">
           <span class="setting-label" id="lblSymbols">Color symbols</span>
           <div class="seg" id="segSymbols" role="group" aria-labelledby="lblSymbols">
-            <button type="button" data-v="on">ON</button><button type="button" data-v="off">OFF</button>
+            <button type="button" data-v="on">On</button><button type="button" data-v="off">Off</button>
           </div>
         </div>
         <p class="setting-note">Adds a shape for each color on the carts and under the picture, for colorblind play.</p>
@@ -194,36 +194,36 @@
         <div class="setting">
           <span class="setting-label" id="lblSound">Sound</span>
           <div class="seg" id="segSound" role="group" aria-labelledby="lblSound">
-            <button type="button" data-v="on">ON</button><button type="button" data-v="off">OFF</button>
+            <button type="button" data-v="on">On</button><button type="button" data-v="off">Off</button>
           </div>
         </div>
         <div class="setting">
           <span class="setting-label" id="lblAmbient">Ambience</span>
           <div class="seg" id="segAmbient" role="group" aria-labelledby="lblAmbient">
-            <button type="button" data-v="on">ON</button><button type="button" data-v="off">OFF</button>
+            <button type="button" data-v="on">On</button><button type="button" data-v="off">Off</button>
           </div>
         </div>
         <p class="setting-note">Ambience is a soft background track and breeze. Sound off silences everything.</p>
         <div class="setting">
           <span class="setting-label" id="lblHaptics">Haptic feedback</span>
           <div class="seg" id="segHaptics" role="group" aria-labelledby="lblHaptics">
-            <button type="button" data-v="on">ON</button><button type="button" data-v="off">OFF</button>
+            <button type="button" data-v="on">On</button><button type="button" data-v="off">Off</button>
           </div>
         </div>
         <p class="setting-note" id="hapticsNote"></p>
         <div class="setting">
           <span class="setting-label" id="lblEffects">Ambient effects</span>
           <div class="seg" id="segEffects" role="group" aria-labelledby="lblEffects">
-            <button type="button" data-v="on">ON</button><button type="button" data-v="off">OFF</button>
+            <button type="button" data-v="on">On</button><button type="button" data-v="off">Off</button>
           </div>
         </div>
         <p class="setting-note">Drifting petals, snow and sparks. Reduce Motion on your device also turns them off.</p>
-        <button class="menu-btn back" data-back>DONE</button>
+        <button class="menu-btn back" data-back>Done</button>
       </div>
 
       <!-- Links to the sibling games. Keep this list the same in all five games. -->
       <div class="menu-pane" id="menuGames" hidden>
-        <p class="menu-eyebrow">MORE GAMES</p>
+        <p class="menu-eyebrow">More games</p>
         <div class="games">
           <a class="game-link" href="https://untangle-gules-three.vercel.app/">
             <img src="icons/games/untangle.svg" alt="" />
@@ -247,16 +247,16 @@
           </div>
         </div>
         <p class="setting-note">Your progress in each game is saved on this device.</p>
-        <button class="menu-btn back" data-back>BACK</button>
+        <button class="menu-btn back" data-back>Back</button>
       </div>
 
       <div class="menu-pane" id="menuConfirm" hidden>
-        <p class="menu-eyebrow" id="confirmEyebrow">ARE YOU SURE?</p>
+        <p class="menu-eyebrow" id="confirmEyebrow">Are you sure?</p>
         <h3 class="confirm-title" id="confirmTitle"></h3>
         <p class="confirm-text" id="confirmText"></p>
         <div class="menu-buttons">
-          <button class="menu-btn primary" id="confirmYes">YES</button>
-          <button class="menu-btn" data-back>CANCEL</button>
+          <button class="menu-btn primary" id="confirmYes">Yes</button>
+          <button class="menu-btn" data-back>Cancel</button>
         </div>
       </div>
     </section>
@@ -264,7 +264,7 @@
 
   <div class="overlay" id="installSheet" hidden>
     <div class="done-card install-card" role="dialog" aria-labelledby="installTitle">
-      <p class="eyebrow">INSTALL SANDFALL</p>
+      <p class="eyebrow">Install sandfall</p>
       <h2 id="installTitle">Add to Home Screen</h2>
       <ol class="steps">
         <li>Tap the <b>Share</b> button
@@ -273,27 +273,27 @@
         <li>Scroll down and choose <b>Add to Home Screen</b>.</li>
         <li>Tap <b>Add</b>. Sandfall then opens full screen from its icon and works offline.</li>
       </ol>
-      <button data-close>GOT IT</button>
+      <button data-close>Got it</button>
     </div>
   </div>
 
   <!-- A finished scene: the card sits low, so the picture stays in view -->
   <div class="overlay win" id="done" hidden>
     <div class="done-card" id="doneCard" role="dialog" aria-labelledby="doneTitle" aria-describedby="doneText">
-      <p class="eyebrow" id="doneEyebrow">SCENE COMPLETE</p>
+      <p class="eyebrow" id="doneEyebrow">Scene complete</p>
       <h2 id="doneTitle">River Valley</h2>
       <div class="done-badges" id="doneBadges" aria-hidden="true" hidden></div>
       <p class="done-text" id="doneText"></p>
-      <button id="nextBtn">NEXT SCENE</button>
+      <button id="nextBtn">Next scene</button>
     </div>
   </div>
 
-  <script src="shared.js?v=15"></script>
-  <script src="scenes.js?v=15"></script>
-  <script src="looks.js?v=15"></script>
-  <script src="runs.js?v=15"></script>
-  <script src="game.js?v=15"></script>
-  <script src="more-games.js?v=15"></script>
-  <script src="pwa.js?v=15"></script>
+  <script src="shared.js?v=16"></script>
+  <script src="scenes.js?v=16"></script>
+  <script src="looks.js?v=16"></script>
+  <script src="runs.js?v=16"></script>
+  <script src="game.js?v=16"></script>
+  <script src="more-games.js?v=16"></script>
+  <script src="pwa.js?v=16"></script>
 </body>
 </html>
