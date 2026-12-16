@@ -512,6 +512,8 @@
 
   // Press and hold an empty spot to fast-forward; let go to ease back.
   const FAST_FORWARD = 3;
+  // With the yard and sidings empty there's nothing left to decide, so the last carts hurry by themselves.
+  const windingDown = () => !state.complete && tut.step < 0 && !state.carts.some((c) => ['yard', 'bump', 'siding', 'toSiding', 'toYard'].includes(c.state));
   let holdId = null;
   function endHold(e) {
     if (holdId === null || (e && e.pointerId !== undefined && e.pointerId !== holdId)) return;
@@ -612,6 +614,7 @@
     state.sidings[i] = c;
     c.siding = i;
     c.state = 'toSiding';
+    flashHint('PARKING THIS ONE');
     c.anim = { phase: 'track', boost: L.trackLen / LAP_SECONDS };
   }
 
@@ -1131,14 +1134,16 @@
 
   // ---------- Hints & progress ----------
   let hintFlashUntil = 0;
+  // Messages read as ordinary writing, not capitals.
+  const sentence = (text) => text.toLowerCase().replace(/(^|· )([a-z])/g, (_, before, letter) => before + letter.toUpperCase());
   function flashHint(text, ms = 2400) {
     hintFlashUntil = performance.now() + ms;
-    hintEl.textContent = text;
+    hintEl.textContent = sentence(text);
     hintEl.classList.add('flash');
   }
   function setHint() {
     if (state.complete) {
-      const t = state.rebuild && !state.rebuild.done ? 'THE SAND FINDS ITS WAY HOME · TAP TO SKIP' : '';
+      const t = state.rebuild && !state.rebuild.done ? 'The sand finds its way home · Tap to skip' : '';
       hintEl.classList.remove('flash');
       if (hintEl.textContent !== t) hintEl.textContent = t;
       return;
@@ -1147,7 +1152,7 @@
     if (tut.step >= 0) { hintEl.classList.remove('flash'); if (hintEl.textContent) hintEl.textContent = ''; return; }
     hintEl.classList.remove('flash');
     if (state.fastTarget > 1) {
-      const t = 'FAST FORWARD · LET GO TO SLOW DOWN';
+      const t = 'Fast forward · Let go to slow down';
       if (hintEl.textContent !== t) hintEl.textContent = t;
       return;
     }
@@ -1155,10 +1160,10 @@
     const jammed = onTrack.length >= TRACK_CAP && !onTrack.some((c) => roleExposed(c.role));
     const anyOut = onTrack.length || state.carts.some((c) => c.state === 'queued');
     const text = jammed
-      ? 'NO MATCHING SAND BELOW · TAP A TRACK CART TO MOVE IT'
+      ? 'No matching sand below · Tap a track cart to move it'
       : anyOut
-      ? 'CARTS FILL AS THEY PASS UNDER MATCHING SAND'
-      : 'TAP A CART · IT ROLLS WHERE ITS ARROW POINTS';
+      ? 'Carts fill as they pass under matching sand'
+      : 'Tap a cart · It rolls where its arrow points';
     if (hintEl.textContent !== text) hintEl.textContent = text;
   }
   function updateProgress() {
@@ -1258,7 +1263,10 @@
     // Carts in motion and on the track
     ctx.save();
     ctx.beginPath(); ctx.rect(L.trackX0 + 10, 0, L.trackLen - 20, L.H); ctx.clip();
-    for (const c of state.carts) if (onRails(c)) drawRideCart(c, c.x, c.y, 1, true);
+    for (const c of state.carts) if (onRails(c)) {
+      ctx.globalAlpha = c.state === 'toSiding' || c.state === 'toYard' ? 0.5 : 1; // tapped, and on its way off the track
+      drawRideCart(c, c.x, c.y, 1, true);
+    }
     ctx.restore();
     drawTunnels();
     drawPill();
@@ -2082,7 +2090,7 @@
     if (tut.step >= 0 && tut.target) drawHighlightBox(tut.target, true);
     if (hint.cart && performance.now() < hint.until) {
       const b = hintBox();
-      if (b) drawHighlightBox(b);
+      if (b) drawHighlightBox(b, true, true);
     }
     const f = document.activeElement === canvas && state.focus && focusBox(state.focus);
     if (f) {
@@ -2090,11 +2098,17 @@
       roundRect(f.x - f.w / 2 - 2, f.y - f.h / 2 - 2, f.w + 4, f.h + 4, 11); ctx.stroke();
     }
   }
-  function drawHighlightBox(t, pointer = false) {
+  function drawHighlightBox(t, pointer = false, glow = false) {
     const pulse = calm() ? 0.5 : 0.5 + 0.5 * Math.sin(performance.now() / 260), pad = 1.5 + pulse * 3;
     const box = () => roundRect(t.x - t.w / 2 - pad, t.y - t.h / 2 - pad, t.w + pad * 2, t.h + pad * 2, 12);
     const light = T.dark || look.id === 'neon';
     ctx.save();
+    if (glow) { // a hint shines, so it can't be taken for the keyboard's plain ring
+      ctx.save();
+      ctx.shadowColor = light ? '#ffd98a' : '#e8843c'; ctx.shadowBlur = (12 + pulse * 14) * L.dpr;
+      ctx.fillStyle = light ? 'rgba(255,217,138,0.22)' : 'rgba(232,132,60,0.2)'; ctx.strokeStyle = ctx.shadowColor; ctx.lineWidth = 6; box(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
     ctx.strokeStyle = light ? 'rgba(0,0,0,0.5)' : 'rgba(255,253,247,0.95)'; ctx.lineWidth = 5.5; box(); ctx.stroke();
     ctx.strokeStyle = light ? '#ffe9bd' : '#b3462f'; ctx.lineWidth = 2.6; box(); ctx.stroke();
     if (pointer) { // a small arrow that nods at it
@@ -2127,7 +2141,9 @@
       const d = from ? along + off * 2.2 : Math.abs(ax) + Math.abs(ay);
       if (d < bestD) { bestD = d; best = c; }
     }
-    if (!best) return;
+    if (best) focusCart(best);
+  }
+  function focusCart(best) {
     state.focus = best;
     const where = best.state === 'track' ? 'on the track' : best.state === 'siding' ? 'parked'
       : `points ${['up', 'right', 'down', 'left'][best.dir]}, ${freeToLeave(best) ? 'path clear' : 'blocked'}`;
@@ -2259,7 +2275,7 @@
   hintBtn.addEventListener('click', () => {
     if (state.complete || state.paused || hintBtn.classList.contains('cooling')) return;
     const h = findHint();
-    if (h.cart) spoilClean(); // being told all is well doesn't count
+    if (h.cart) { spoilClean(); focusCart(h.cart); } // being told all is well doesn't count. The keyboard starts from the hinted cart
     buzz('hint');
     showHint(h);
     restHint(true);
@@ -2640,7 +2656,7 @@
     if (!state.paused) watchSpeed(now - last);
     const real = Math.min(0.05, (now - last) / 1000);
     last = now;
-    state.timeScale += (state.fastTarget - state.timeScale) * Math.min(1, real * 6); // smooth ramp
+    state.timeScale += ((windingDown() ? FAST_FORWARD : state.fastTarget) - state.timeScale) * Math.min(1, real * 6); // smooth ramp
     const dt = real * api.speed * state.timeScale;
     if (state.paused) updateAudio(0, real); // let the pouring sound fade out
     else { step(dt); updateTutorial(real); idle = 0; }
