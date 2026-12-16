@@ -35,6 +35,8 @@ var CalmKit = (() => {
     STREAK_FOR_UNDO: () => STREAK_FOR_UNDO,
     completedDates: () => completedDates,
     dailyDate: () => dailyDate,
+    dayName: () => dayName,
+    nextDailyTime: () => nextDailyTime,
     dailyStats: () => dailyStats,
     dayOffset: () => dayOffset,
     failLevel: () => failLevel,
@@ -57,6 +59,15 @@ var CalmKit = (() => {
     if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
     const ms = Date.parse(value + "T00:00:00Z");
     return Number.isFinite(ms) && dailyDate(new Date(ms)) === value;
+  }
+  /** A daily puzzle's date in words: "Tuesday, December 15", or "Dec 15" where space is short. */
+  function dayName(date, short = false) {
+    return new Date(date + 'T00:00:00Z').toLocaleDateString('en-US', short ? { month: 'short', day: 'numeric', timeZone: 'UTC' } : { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
+  }
+
+  /** When the next daily arrives (midnight UTC), on the player's own clock: "7:00 PM". */
+  function nextDailyTime(now = new Date(), timeZone) {
+    return new Date(Date.parse(dayOffset(dailyDate(now), 1) + 'T00:00:00Z')).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone }).replace(/\s/g, '\u00a0');
   }
   function completedDates(value) {
     return Array.isArray(value) ? [...new Set(value.filter(validDate))].sort() : [];
