@@ -394,7 +394,7 @@
   // how wide the frame is.
   function drawFrame(g, x, y, w, h, t, T) {
     const rnd = mulberry32(11), r = T.id === 'cabin' ? 5 : 15;
-    g.save(); g.shadowColor = shadowOf(T, 0.3); g.shadowBlur = 22; g.shadowOffsetY = 8;
+    g.save(); g.shadowColor = shadowOf(T, 0.3); g.shadowBlur = 18; g.shadowOffsetY = 6;
     rr(g, x, y, w, h, r); g.fillStyle = T.frame[1]; g.fill(); g.restore();
     if (T.id === 'cabin') beams(g, x, y, w, h, t, T, rnd, [shift(T.frame[1], -0.3), T.frame[0], T.edge[2]]);
     else {
@@ -402,11 +402,11 @@
       g.fillStyle = vgrad(g, y, y + h, [T.frame[0], T.frame[0], T.frame[1]]); g.fillRect(x, y, w, h);
       FRAME[T.id] && FRAME[T.id](g, x, y, w, h, t, T, rnd);
       g.restore();
-      rr(g, x + 0.75, y + 0.75, w - 1.5, h - 1.5, r - 1); g.strokeStyle = `rgba(255,255,255,${T.dark || T.id === 'neon' ? 0.16 : 0.9})`; g.lineWidth = 1.5; g.stroke();
+      rr(g, x + 0.75, y + 0.75, w - 1.5, h - 1.5, r - 1); g.strokeStyle = `rgba(255,255,255,${T.dark || T.id === 'neon' ? 0.16 : 0.9})`; g.lineWidth = 0.85; g.stroke();
       rr(g, x, y, w, h, r); g.strokeStyle = shadowOf(T, 0.22); g.lineWidth = 0.8; g.stroke();
     }
     // the step down to the glass
-    rr(g, x + t - 1.6, y + t - 1.6, w - 2 * t + 3.2, h - 2 * t + 3.2, 8.5); g.strokeStyle = shadowOf(T, 0.34); g.lineWidth = 1.6; g.stroke();
+    rr(g, x + t - 1.6, y + t - 1.6, w - 2 * t + 3.2, h - 2 * t + 3.2, 8.5); g.strokeStyle = shadowOf(T, 0.26); g.lineWidth = 1.1; g.stroke();
     if (T.id === 'neon') tube(g, () => rr(g, x + t * 0.46, y + t * 0.46, w - t * 0.92, h - t * 0.92, 11), T.trim, 2.2);
     FRAME_TOP[T.id] && FRAME_TOP[T.id](g, x, y, w, h, t, T, rnd);
   }
