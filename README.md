@@ -30,7 +30,7 @@ To retune a theme, start with `TOKENS` in `looks.js`. The page's scenery is at t
 - **Collecting sand:** each cart opens a small gate under itself as it passes. Grains of its color pour through in a stream, and the sand above collapses into a funnel. Full carts leave the track.
 - **Sidings:** tap a cart on the track to park it on a siding, and tap it again to send it back out. When every siding is full, tapping a track cart sends it back to its old spot in the yard, so you can never get stuck. If nothing on the track can collect, or carts only shuffle back and forth, an extra siding opens by itself (up to six).
 
-**Hint:** the lightbulb (top left) points at one useful move for a few seconds: the waiting cart (parked, or free in the yard) with the most of its color along the bottom, a cart to park when the track is jammed, or a track cart that is barely filling while another color covers the bottom. It then rests for a few seconds before you can ask again.
+**Hint:** the lightbulb (top left) points at one useful move for a few seconds: the waiting cart (parked, or free in the yard) with the most of its color along the bottom, a cart to park when the track is jammed, or a track cart that is barely filling while another color covers the bottom. It then rests for a few seconds before you can ask again. If the track is full and the picture has hardly moved for ten seconds, the game shows the same advice by itself. That doesn't end a clean run.
 
 **Guided introduction:** on a new player's first scene, a card resting on the picture's sky explains what to do (tap a cart, watch it fill, park one on a siding, hold to fast-forward) while an outline on the board shows where. It moves on as you do each step and can be skipped. Play it again from How to Play → Guide me; it works on the scene you're in.
 
@@ -39,6 +39,8 @@ To retune a theme, start with `TOKENS` in `looks.js`. The page's scenery is at t
 **Scene gallery:** your Journey collection: every finished picture (replay any of them without losing your place: Continue still leads to the furthest scene), the scene you're on with its progress, and the next locked one. Clean runs hang in a gold frame. Thumbnails are drawn from each scene's seed, so they take no storage.
 
 **Saving:** progress saves automatically every few seconds and whenever you switch away or close the game, so reopening picks up exactly where you left off. Each scene keeps its own save, so you can switch scenes from the menu without losing your place. Restart scene or finishing a scene clears that scene's save.
+
+**The new address:** players on the old address (sandfall-ivory.vercel.app) are taken to sandfall.cozyhillgames.com with their progress. `move-home.js` does this before the game starts, and never replaces further progress with less. The old saves stay where they are as a backup, and copies installed on a home screen are left alone.
 
 **Difficulty:** scenes ease in. Scenes 1–2 use four colors (the least-used colors are folded into their closest neighbour), scenes 3–5 use five, and from scene 6 all six. Carts start bigger, so there are fewer of them (about 14–16 at first), in a roomier yard where fewer carts block each other. By scene 10 everything is at full strength (about 22–25 carts in a tight yard). The curve is `difficultyAt()` in `scenes.js`.
 
@@ -66,6 +68,7 @@ Plain HTML, CSS and JavaScript. It needs no build step and no dependencies.
 | `more-games.js`, `more-games.css` | The small picture of a sibling game beside the progress bar, and the line that slides out now and then: its wording and how often. The same in all five games |
 | `scenes.js` | Landscapes, palettes, the difficulty curve, which carts exist and how the yard is packed; which seed each Journey, Daily and Practice scene uses |
 | `looks.js` | The themes: colors, frames, tracks, yards, carts, particles, and the miniatures in Settings |
+| `move-home.js` | The move from the old address: addresses, and how two saves are merged |
 | `runs.js` | Clean runs, streaks, and which save belongs to which mode |
 | `game.js` | The sand, the carts, input, drawing, sound, saving and the menu |
 | `shared.js` | Daily streaks and haptics, the same in all our games (made from Untangle's code; don't edit it here) |

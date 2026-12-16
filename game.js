@@ -1114,12 +1114,25 @@
       !onTrack.some((c) => c.reserved < c.cap && roleExposed(c.role));
     stuckTimer = stuck ? stuckTimer + dt : 0;
     if (stuckTimer > 2.5 && state.sidings.length < MAX_SIDINGS) openSiding();
+
+    // Not stuck, but nearly: a full track that has hardly collected anything
+    // for a while. Say why, without counting it as asking for a hint.
+    if (onTrack.length < TRACK_CAP || state.collected - slowFrom >= state.total * SLOW_SHARE || state.collected < slowFrom || tut.step >= 0) { slowTimer = 0; slowFrom = state.collected; }
+    else if ((slowTimer += dt) > SLOW_SECONDS) { slowTimer = 0; slowFrom = state.collected; nudge(); }
+  }
+  const SLOW_SECONDS = 10, SLOW_SHARE = 0.01; // less than 1% of the picture in this long is slow going
+  let slowTimer = 0, slowFrom = 0;
+  function nudge() {
+    if (!state.sidings.includes(null)) { flashHint('SLOW GOING · THE LIGHT BULB CAN SUGGEST A MOVE'); return; } // moving a cart now could cost a clean run, so let the player choose
+    const h = findHint();
+    if (h.kind !== 'track') return; // nothing waiting would do better
+    showHint(h);
   }
 
   // ---------- Hints & progress ----------
   let hintFlashUntil = 0;
-  function flashHint(text) {
-    hintFlashUntil = performance.now() + 2400;
+  function flashHint(text, ms = 2400) {
+    hintFlashUntil = performance.now() + ms;
     hintEl.textContent = text;
     hintEl.classList.add('flash');
   }
@@ -2234,13 +2247,16 @@
     hint.until = 0; // the player already made the move
     return null;
   }
+  function showHint(h) {
+    hint.cart = h.cart; hint.kind = h.kind; hint.until = performance.now() + HINT_SHOW;
+    flashHint(h.text, h.cart ? HINT_SHOW : undefined); // the words stay as long as the outline
+  }
   hintBtn.addEventListener('click', () => {
     if (state.complete || state.paused || hintBtn.classList.contains('cooling')) return;
     const h = findHint();
     if (h.cart) spoilClean(); // being told all is well doesn't count
     buzz('hint');
-    hint.cart = h.cart; hint.kind = h.kind; hint.until = performance.now() + HINT_SHOW;
-    flashHint(h.text);
+    showHint(h);
     hintBtn.classList.add('cooling');
     setTimeout(() => hintBtn.classList.remove('cooling'), HINT_COOLDOWN);
   });
