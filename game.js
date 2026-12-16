@@ -502,7 +502,8 @@
     const hit = hitTest(x, y);
     if (!touch || !hit || hit.kind !== 'yard' || freeToLeave(hit.c)) return hit;
     const near = state.carts.filter((c) => c !== hit.c && c.state === 'yard' && nearYardCart(c, x, y, FORGIVE) && freeToLeave(c));
-    return near.length === 1 ? { kind: 'yard', c: near[0] } : hit; // two would be a guess
+    if (near.length === 1) return { kind: 'yard', c: near[0] };
+    return near.length ? { ...hit, unsure: true } : hit; // two would be a guess, so the bump is free
   }
 
   // A cart answers when the finger lifts, so a press can be taken back by sliding away.
@@ -545,14 +546,14 @@
   });
   canvas.addEventListener('pointerup', (e) => {
     if (!press || press.id !== e.pointerId) return;
-    const { kind, c } = press.hit;
+    const { kind, c, unsure } = press.hit;
     dropPress();
     initAudio(); // touch screens only allow sound from the moment the finger lifts
     if (state.complete || state.paused) return;
     // The cart may have moved on by itself meanwhile.
     if (kind === 'siding') tapSiding(c);
     else if (kind === 'track' && c.state === 'track') tapTrack(c);
-    else if (kind === 'yard' && c.state === 'yard') tapYard(c);
+    else if (kind === 'yard' && c.state === 'yard') tapYard(c, unsure);
   });
   canvas.addEventListener('pointercancel', (e) => { if (press && press.id === e.pointerId) dropPress(); });
   window.addEventListener('blur', dropPress);
@@ -569,7 +570,8 @@
     return state.carts.filter((c) => ['exiting', 'rolling', 'queued', 'track'].includes(c.state)).length;
   }
 
-  function tapYard(c) {
+  // `unsure`: a finger landed between carts, so a bump doesn't end a clean run.
+  function tapYard(c, unsure = false) {
     const [dx, dy] = DIRS[c.dir];
     let x = c.hx + dx, y = c.hy + dy, steps = 0, blocker = null;
     while (x >= 0 && y >= 0 && x < state.yardW && y < state.yardH) {
@@ -581,7 +583,7 @@
       c.state = 'bump';
       c.anim = { t: 0, dist: steps + 0.22 };
       blocker.shake = 0.35;
-      spoilClean();
+      if (!unsure) spoilClean();
       buzz('blocked');
       flashHint('THAT CART IS BLOCKED · FREE THE ONE IN FRONT FIRST');
       return;
@@ -2380,7 +2382,7 @@
   function askConfirm(title, text, yesLabel, action) {
     $('confirmTitle').textContent = title;
     $('confirmText').textContent = text;
-    $('confirmYes').textContent = yesLabel;
+    $('confirmYes').textContent = sentence(yesLabel);
     confirmAction = action;
     showPane('menuConfirm');
   }

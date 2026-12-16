@@ -816,3 +816,5 @@ h1,.menu-title{font-weight:650;letter-spacing:-.035em;margin-right:0}
 @media (min-width: 600px) and (min-height: 781px) {
   .card { width: min(100vw, clamp(460px, 78dvh, 720px)); height: min(1100px, 100dvh); }
 }
+/* Restart and New game share the last row, which keeps its height when they're hidden, so nothing above it moves. */
+.menu-reset { min-height: 44px; }

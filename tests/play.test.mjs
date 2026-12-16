@@ -140,3 +140,19 @@ test('following the hints never needs a nudge to rescue it', () => {
   assert.ok(api.state.complete);
   assert.equal(nudges, 0);
 });
+
+test('a finger that lands between carts can bump one without ending a clean run', () => {
+  const { api } = game({ 'sandfall.scene': 8, 'sandfall.unlocked': 8 });
+  const blocked = (unsure) => {
+    for (const c of api.state.carts) {
+      if (c.state !== 'yard') continue;
+      api.tapYard(c, unsure);
+      if (c.state === 'bump') return c;
+    }
+    return null;
+  };
+  assert.ok(blocked(true));
+  assert.equal(api.state.clean, true);
+  assert.ok(blocked(false));
+  assert.equal(api.state.clean, false);
+});
