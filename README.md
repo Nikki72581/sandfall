@@ -65,7 +65,7 @@ Plain HTML, CSS and JavaScript. It needs no build step and no dependencies.
 ## Files
 | File | What's in it |
 |---|---|
-| `more-games.js`, `more-games.css` | The small picture of a sibling game beside the progress bar, and the line that slides out now and then: its wording and how often. The same in all five games |
+| `more-games.js`, `more-games.css` | The small picture of a sibling game beside the progress bar, the line that sometimes shows on a finished level's card (its wording and how often), and the menu's link to cozyhillgames.com. The same in all five games |
 | `scenes.js` | Landscapes, palettes, the difficulty curve, which carts exist and how the yard is packed; which seed each Journey, Daily and Practice scene uses |
 | `looks.js` | The themes: colors, frames, tracks, yards, carts, particles, and the miniatures in Settings |
 | `move-home.js` | The move from the old address: addresses, and how two saves are merged |

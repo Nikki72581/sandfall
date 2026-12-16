@@ -313,7 +313,7 @@
   // The scene's name under the title, in a shorter form if the screen is narrow.
   function showSceneName() {
     const el = $('sceneName'), name = state.title.toUpperCase();
-    const forms = state.mode === 'daily' ? [`DAILY · ${state.which}`]
+    const forms = state.mode === 'daily' ? [`DAILY · ${Kit.dayName(state.which, true).toUpperCase()}`]
       : state.mode === 'practice' ? [`PRACTICE ${state.which} · ${TIERS[state.tier].name.toUpperCase()}`, `${TIERS[state.tier].name.toUpperCase()} ${state.which}`]
       : [`SCENE ${state.scene + 1} · ${name}`, `${state.scene + 1} · ${name}`, `SCENE ${state.scene + 1}`];
     for (const f of forms) { el.textContent = f; if (el.scrollWidth <= el.clientWidth) break; }
@@ -1738,7 +1738,7 @@
   }
   function dailyDoneText(count) {
     const { current } = Kit.dailyStats(solvedDays(), today());
-    return `${count} ${current > 1 ? `${current} days in a row.` : 'Solved for today.'} A new scene arrives at midnight UTC.`;
+    return `${count} ${current > 1 ? `${current} days in a row.` : 'Solved for today.'} The next scene arrives at ${Kit.nextDailyTime()}.`;
   }
   $('nextBtn').addEventListener('click', () => {
     initAudio();
@@ -2251,14 +2251,19 @@
     hint.cart = h.cart; hint.kind = h.kind; hint.until = performance.now() + HINT_SHOW;
     flashHint(h.text, h.cart ? HINT_SHOW : undefined); // the words stay as long as the outline
   }
+  // While it rests the button says so. `disabled` would drop the keyboard focus.
+  function restHint(on) {
+    hintBtn.classList.toggle('cooling', on);
+    hintBtn.setAttribute('aria-disabled', String(on));
+  }
   hintBtn.addEventListener('click', () => {
     if (state.complete || state.paused || hintBtn.classList.contains('cooling')) return;
     const h = findHint();
     if (h.cart) spoilClean(); // being told all is well doesn't count
     buzz('hint');
     showHint(h);
-    hintBtn.classList.add('cooling');
-    setTimeout(() => hintBtn.classList.remove('cooling'), HINT_COOLDOWN);
+    restHint(true);
+    setTimeout(() => restHint(false), HINT_COOLDOWN);
   });
 
   // ---------- Modes ----------
@@ -2342,7 +2347,7 @@
     const been = playing || (mode === 'journey' && (state.scene > 0 || store.get('sandfall.completed', []).length > 0)) || (mode === 'practice' && state.which > 1);
     $('mContinueLabel').textContent = solved ? 'PLAY AGAIN' : menuMode === 'pause' && playing ? 'RESUME' : playing || (been && mode === 'journey') ? 'CONTINUE' : 'PLAY';
     const name = mode === 'journey' ? `Scene ${state.scene + 1} · ${state.title}` : mode === 'daily' ? `${state.title}` : `${TIERS[state.tier].name} ${state.which} · ${state.title}`;
-    $('mContinueSub').textContent = solved ? 'Solved · new scene at midnight UTC' : `${name}${playing && pct > 0 ? ` · ${pct}%` : ''}`;
+    $('mContinueSub').textContent = solved ? `Solved · next scene at ${Kit.nextDailyTime()}` : `${name}${playing && pct > 0 ? ` · ${pct}%` : ''}`;
     $('mRestart').hidden = !playing;
     $('mNew').hidden = mode === 'daily' || !been;
     $('mToday').hidden = !stale;
@@ -2350,7 +2355,7 @@
     $('mPlace').textContent = `BACK TO SCENE ${journeyPlace() + 1}`;
     for (const b of $('modePicker').children) mark(b, b.dataset.mode === mode);
     $('modeDescription').textContent = mode !== 'daily' ? MODE_NOTES[mode]
-      : stale ? `${state.which} · Yesterday's scene is still open. It counts for its own day.` : `${state.which} · One scene a day, the same for everyone (UTC).`;
+      : stale ? `${Kit.dayName(state.which)} · Yesterday's scene is still open. It counts for its own day.` : `${Kit.dayName(state.which)} · One scene a day, the same for everyone. The next one arrives at ${Kit.nextDailyTime()}.`;
     $('practicePicker').hidden = mode !== 'practice';
     $('practiceTier').value = state.tier;
     $('menuTag').textContent = menuMode === 'pause' && playing ? 'PAUSED' : 'A CALM SAND-SORTING PUZZLE';
@@ -2388,7 +2393,7 @@
       const cell = document.createElement('span');
       cell.className = 'calendar-day' + (day.complete ? ' complete' : '') + (day.today ? ' today' : '');
       cell.textContent = day.date.slice(8);
-      cell.title = `${day.date} · ${day.complete ? 'Solved' : 'Not solved'}`;
+      cell.title = `${Kit.dayName(day.date)} · ${day.complete ? 'Solved' : 'Not solved'}`;
       cell.setAttribute('aria-label', cell.title + (day.today ? ' · Today' : ''));
       cell.setAttribute('role', 'listitem');
       return cell;
