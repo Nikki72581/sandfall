@@ -993,8 +993,8 @@
       store.set('sandfall.unlocked', Math.max(store.get('sandfall.unlocked', 0), state.scene + 1));
       store.set('sandfall.scene', journeyPlace()); // reopening goes on to the next new scene
       if (state.clean) store.set('sandfall.gold', [...new Set([...goldScenes(), state.scene])]);
-      if (window.Cozy) window.Cozy.levelDone(state.scene + 1, { mode: 'journey' });
     }
+    if (window.Cozy) window.Cozy.levelDone(state.mode === 'journey' ? state.scene + 1 : 0, { mode: state.mode, tier: state.tier });
     state.party = Runs.tierOf(!!state.result && state.clean, streak);
     endTutorial(false);
     startRebuild();
