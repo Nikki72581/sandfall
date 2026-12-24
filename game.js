@@ -2621,7 +2621,8 @@
   // ---------- Boot ----------
   let idle = 0;
   applyTheme();
-  new ResizeObserver(() => { layout(); showSceneName(); idle = 0; }).observe(stage);
+  // Resizing empties the canvas, so draw again at once or the board would vanish for a frame.
+  new ResizeObserver(() => { layout(); showSceneName(); idle = 0; draw(); }).observe(stage);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { showSceneName(); idle = 0; });
   migrateOldSave();
   {
