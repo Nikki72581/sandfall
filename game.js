@@ -2341,9 +2341,10 @@
   }
   // Inside the Cozy Hill app (window.Cozy), a scene past the free ones opens the
   // app's paywall as play is about to start: when the menu closes or the next
-  // scene loads. On the web there is no window.Cozy, and every scene plays.
+  // scene loads. On the web, web-limit.js points
+  // to the app instead.
   // Journey scenes count from 0 here; the app counts levels from 1.
-  const cozyGate = () => !window.Cozy || window.Cozy.gate(state.mode === 'journey' ? state.which + 1 : state.which, state.mode, state.tier);
+  const cozyGate = () => { const limit = window.Cozy || window.CozyWeb; return !limit || limit.gate(state.mode === 'journey' ? state.which + 1 : state.which, state.mode, state.tier); };
 
   function closeMenu() {
     if (!cozyGate()) return;
