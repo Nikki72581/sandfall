@@ -14,6 +14,7 @@
   'use strict';
   const TAU = Math.PI * 2;
   const FILES = {
+    classic: { paper: 'classic/paper', flower1: 'classic/flower-1', flower2: 'classic/flower-2', flower3: 'classic/flower-3' },
     garden: { turf: 'garden/turf', wood: 'garden/oak', plank: 'garden/plank', vine: 'garden/vine-frame', vineTop: 'garden/vine-top', vineLow: 'garden/vine-low', tunnel: 'garden/tunnel', daisy: 'garden/daisy', daisy2: 'garden/daisy-2' },
   };
   const art = {}, loading = {};
@@ -22,7 +23,7 @@
     if (!FILES[id] || typeof Image === 'undefined') return Promise.resolve(false);
     return loading[id] || (loading[id] = Promise.all(Object.entries(FILES[id]).map(([part, name]) => new Promise((resolve, reject) => {
       const img = new Image();
-      img.onload = () => resolve([part, img]); img.onerror = reject;
+      img.onload = () => { img.mirror = MIRROR.includes(part); resolve([part, img]); }; img.onerror = reject;
       img.src = `assets/${name}.webp`;
     }))).then((all) => { art[id] = Object.fromEntries(all); return true; }, () => { delete loading[id]; return false; }));
   }
@@ -39,16 +40,19 @@
   function shadow(g, K, color, blur, dx, dy) { g.shadowColor = color; g.shadowBlur = blur * K; g.shadowOffsetX = dx * K; g.shadowOffsetY = dy * K; }
   /** Shade or light along the inside of a rounded box. */
   function inside(g, K, [x, y, w, h, r], color, blur, dx, dy) {
+    const far = 3000; // what casts it stays well off the canvas, so only its shadow shows
     g.save(); g.beginPath(); box(g, x, y, w, h, r); g.clip();
-    shadow(g, K, color, blur, dx, dy); g.fillStyle = '#000';
-    g.beginPath(); g.rect(x - 60, y - 60, w + 120, h + 120); box(g, x, y, w, h, r); g.fill('evenodd'); g.restore();
+    shadow(g, K, color, blur, dx + far, dy); g.fillStyle = '#000';
+    g.beginPath(); g.rect(x - 60 - far, y - 60, w + 120, h + 120); box(g, x - far, y, w, h, r); g.fill('evenodd'); g.restore();
   }
-  /** Repeat a picture over a box, `size` across, every other one mirrored so no edge shows. Turned a quarter when `upright`. */
+  const MIRROR = ['wood', 'plank', 'turf']; // these show an edge where they repeat, unless every other one is mirrored
+  /** Repeat a picture over a box, `size` across. Turned a quarter when `upright`. */
   function tile(g, img, x, y, w, h, size, upright = false, from = 0) {
     g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
     g.translate(x, y); if (upright) { g.transform(0, 1, 1, 0, 0, 0); [w, h] = [h, w]; }
     for (let i = 0, a = -(from % size); a < w; a += size, i++) for (let k = 0, b = -((from * 1.7) % size); b < h; b += size, k++) {
-      g.save(); g.translate(i & 1 ? a + size : a, k & 1 ? b + size : b); g.scale(i & 1 ? -1 : 1, k & 1 ? -1 : 1); g.drawImage(img, 0, 0, size + 0.4, size + 0.4); g.restore();
+      const fx = img.mirror && i & 1, fy = img.mirror && k & 1;
+      g.save(); g.translate(fx ? a + size : a, fy ? b + size : b); g.scale(fx ? -1 : 1, fy ? -1 : 1); g.drawImage(img, 0, 0, size + 0.4, size + 0.4); g.restore();
     }
     g.restore();
   }
@@ -82,81 +86,158 @@
     g.fillStyle = gr; g.beginPath(); box(g, x, y - thick / 2, w, thick, thick / 2); g.fill(); g.restore();
   }
 
-  // ---------- The board ----------
+  // ---------- Garden: oak, ivy, turf and mossy stone ----------
   const night = (T, a) => (T.dark ? a : 0);
-  function drawFrame(g, x, y, w, h, t, T) { timber(g, scaleOf(g), x, y, w, h, t, 9, T, night(T, 0.34)); }
-  /** What hangs over the picture: it goes on after the sand. */
-  function drawOver(g, x, y, w, h, T) {
-    if (!T.art.vine) return;
-    g.save(); shadow(g, scaleOf(g), ink(T, 0.4), 3, 1, 2.5); g.drawImage(T.art.vine, x - w * 0.015, y - h * 0.015, w * 1.03, h * 1.03); g.restore();
-  }
+  const GARDEN = {
+    frame(g, x, y, w, h, t, T) { timber(g, scaleOf(g), x, y, w, h, t, 9, T, night(T, 0.34)); },
+    /** What hangs over the picture: it goes on after the sand. */
+    over(g, x, y, w, h, T) {
+      g.save(); shadow(g, scaleOf(g), ink(T, 0.4), 3, 1, 2.5); g.drawImage(T.art.vine, x - w * 0.015, y - h * 0.015, w * 1.03, h * 1.03); g.restore();
+    },
 
-  function drawYard(g, x, y, w, h, T, grid, rnd) {
-    const K = scaleOf(g), A = T.art;
-    g.save(); g.beginPath(); box(g, x, y, w, h, 9); g.clip();
-    tile(g, A.turf, x, y, w, h, 150, false, 40);
-    if (T.dark) wash(g, 'rgba(8,24,12,.60)', x, y, w, h);
-    const gr = g.createRadialGradient(x + w * 0.4, y + h * 0.35, 0, x + w * 0.5, y + h * 0.5, Math.max(w, h) * 0.75);
-    gr.addColorStop(0, `rgba(246,250,214,${T.dark ? 0.06 : 0.34})`); gr.addColorStop(1, `rgba(20,50,10,${T.dark ? 0.25 : 0.14})`); wash(g, gr, x, y, w, h);
-    for (let i = 0; i < 9; i++) { // a few daisies in the grass, clear of the edges
-      const s = 6 + rnd() * 3.5, px = x + 18 + rnd() * (w - 36), py = y + 18 + rnd() * (h - 36);
-      g.save(); shadow(g, K, 'rgba(20,40,10,.4)', 1.5, 0.5, 1.2); g.globalAlpha = T.dark ? 0.8 : 0.95; g.translate(px, py); g.rotate(rnd() * TAU); g.drawImage(i % 4 === 3 ? A.daisy2 : A.daisy, -s / 2, -s / 2, s, s); g.restore();
-    }
+    yard(g, x, y, w, h, T, grid, rnd) {
+      const K = scaleOf(g), A = T.art;
+      g.save(); g.beginPath(); box(g, x, y, w, h, 9); g.clip();
+      tile(g, A.turf, x, y, w, h, 150, false, 40);
+      if (T.dark) wash(g, 'rgba(8,24,12,.60)', x, y, w, h);
+      const gr = g.createRadialGradient(x + w * 0.4, y + h * 0.35, 0, x + w * 0.5, y + h * 0.5, Math.max(w, h) * 0.75);
+      gr.addColorStop(0, `rgba(246,250,214,${T.dark ? 0.06 : 0.34})`); gr.addColorStop(1, `rgba(20,50,10,${T.dark ? 0.25 : 0.14})`); wash(g, gr, x, y, w, h);
+      for (let i = 0; i < 9; i++) { // a few daisies in the grass, clear of the edges
+        const s = 6 + rnd() * 3.5, px = x + 18 + rnd() * (w - 36), py = y + 18 + rnd() * (h - 36);
+        g.save(); shadow(g, K, 'rgba(20,40,10,.4)', 1.5, 0.5, 1.2); g.globalAlpha = T.dark ? 0.8 : 0.95; g.translate(px, py); g.rotate(rnd() * TAU); g.drawImage(i % 4 === 3 ? A.daisy2 : A.daisy, -s / 2, -s / 2, s, s); g.restore();
+      }
+      g.restore();
+      inside(g, K, [x, y, w, h, 9], ink(T, 0.55), 9, 2.5, 5);
+      const X = x - 4, Y = y - 4, W = w + 8, H = h + 8, u = W / 19, s = 7.4 * u;
+      timber(g, K, X, Y, W, H, 9, 11, T, night(T, 0.34));
+      g.save(); shadow(g, K, ink(T, 0.4), 3, 1, 2.5);
+      g.drawImage(A.vineTop, X - 0.42 * u, Y - 0.62 * u, s, s); g.drawImage(A.vineLow, X + W - s + 0.42 * u, Y + H - s + 0.62 * u, s, s); g.restore();
+    },
+
+    lane(g, x, y, w, h, off, T, rnd) {
+      const K = scaleOf(g), half = h / 2 - 1;
+      const gr = g.createLinearGradient(0, y - half - 3, 0, y + half + 5); // the ground is worn darker under the track
+      gr.addColorStop(0, ink(T, 0)); gr.addColorStop(0.25, ink(T, 0.13)); gr.addColorStop(0.8, ink(T, 0.13)); gr.addColorStop(1, ink(T, 0)); wash(g, gr, x + 6, y - half - 3, w - 12, half * 2 + 8);
+      const n = Math.round((w - 12) / 13.2), step = (w - 12) / n;
+      for (let i = 0; i <= n; i++) {
+        const sw = 6.6, sx = x + 6 + i * step - sw / 2 + (rnd() - 0.5) * 0.8, top = y - half + rnd() * 1.4, tall = half * 2 - rnd() * 1.6;
+        g.save(); shadow(g, K, ink(T, 0.42), 2.5, 0.8, 2.2); g.fillStyle = '#7a5637'; g.beginPath(); box(g, sx, top, sw, tall, 1.6); g.fill(); g.restore();
+        g.save(); g.beginPath(); box(g, sx, top, sw, tall, 1.6); g.clip(); tile(g, T.art.wood, sx, top, sw, tall, 90, true, i * 37 % 90);
+        wash(g, `rgba(${rnd() < 0.5 ? '255,226,184' : '50,28,10'},${rnd() * 0.16})`, sx, top, sw, tall); if (T.dark) wash(g, 'rgba(14,9,5,.30)', sx, top, sw, tall); g.restore();
+        inside(g, K, [sx, top, sw, tall, 1.6], 'rgba(255,238,210,.55)', 1, 0.7, 0.8); inside(g, K, [sx, top, sw, tall, 1.6], 'rgba(40,20,6,.5)', 1.2, -0.7, -0.9);
+      }
+      for (const s of [-1, 1]) rod(g, K, x + 3, y + s * off, w - 6, 3.2, T, T.dark ? ['#dcdad2', '#96938a', '#4f4c45'] : undefined);
+    },
+
+    // side 1: the mouth is on its right. It reaches a little further over the track than the drawn one.
+    hood(g, x, y, w, h, side, T) {
+      const K = scaleOf(g), img = T.art.tunnel, H = h + 3, W = H * img.width / img.height, mouth = side > 0 ? x - 1 + W : x + w + 1 - W;
+      g.save(); g.translate(mouth - side * 5, y + h / 2); g.scale(1, (h - 8) / 38); // the dark of the tunnel, spilling out over the track
+      const gr = g.createRadialGradient(0, 0, 0, 0, 0, 19); gr.addColorStop(0, 'rgba(10,7,3,.85)'); gr.addColorStop(0.35, 'rgba(10,7,3,.62)'); gr.addColorStop(1, 'rgba(10,7,3,0)'); g.fillStyle = gr; g.fillRect(-20, -19, 40, 38); g.restore();
+      g.save(); shadow(g, K, ink(T, 0.4), 5, 1.5, 3); g.translate(side > 0 ? x - 1 : x + w + 1, y - 1.5); g.scale(side, 1); g.drawImage(img, 0, 0, W, H); g.restore();
+      if (T.dark) { g.save(); g.globalCompositeOperation = 'source-atop'; wash(g, 'rgba(6,16,8,.30)', x - 14, y - 10, w + 28, h + 22); g.restore(); }
+    },
+
+    siding(g, x, y, w, h, off, T, i) {
+      const K = scaleOf(g), b = [x, y, w, h, 9], cy = y + h / 2 - 5;
+      g.save(); shadow(g, K, ink(T, 0.34), 6, 1, 3.5); g.fillStyle = T.slab[1]; g.beginPath(); box(g, ...b); g.fill(); g.restore();
+      g.save(); g.beginPath(); box(g, ...b); g.clip(); tile(g, T.dark ? T.art.wood : T.art.plank, x, y, w, h, 130, false, 47 * i + 13); if (T.dark) wash(g, 'rgba(14,9,5,.44)', x, y, w, h); g.restore();
+      inside(g, K, b, `rgba(255,248,232,${T.dark ? 0.32 : 0.95})`, 1.6, 1, 1.2); inside(g, K, b, `rgba(70,42,18,${T.dark ? 0.6 : 0.42})`, 2.6, -1, -1.6);
+      rod(g, K, x + 9, cy, w - 18, 3.4, T, T.dark ? ['#dcdad2', '#96938a', '#4f4c45'] : undefined);
+      for (const px of [x + 7, x + w - 12]) { // brackets
+        g.save(); shadow(g, K, ink(T, 0.45), 2, 0.6, 1.4); const gr = g.createLinearGradient(px, 0, px + 5, 0); gr.addColorStop(0, '#b98a5a'); gr.addColorStop(1, '#6b472a'); g.fillStyle = gr; g.beginPath(); box(g, px, cy - 5, 5, 10, 1.8); g.fill(); g.restore();
+      }
+    },
+    wheels: ['#c39468', '#855a37', '#4b2f1b'],
+    blooms: ['daisy', 'daisy', 'daisy2'],
+  };
+
+  // ---------- Classic Paper: pressed card and brass ----------
+  /** Card in any color: a rounded box of handmade paper, a little raised unless `sunk`. */
+  function card(g, K, b, color, T, { sunk = false, lift = 3, from = 0, edge = 1 } = {}) {
+    const [x, y, w, h] = b;
+    g.save(); if (!sunk && lift) shadow(g, K, ink(T, 0.30), lift * 2, lift * 0.3, lift); g.fillStyle = color; g.beginPath(); box(g, ...b); g.fill(); g.restore();
+    g.save(); g.beginPath(); box(g, ...b); g.clip(); g.globalCompositeOperation = 'multiply'; tile(g, T.art.paper, x, y, w, h, 200, false, from); g.restore();
+    const lit = `rgba(255,255,255,${(T.dark ? 0.20 : 0.95) * edge})`, shade = ink(T, 0.34 * edge);
+    if (sunk) { inside(g, K, b, shade, 3, 1.2, 1.8); inside(g, K, b, lit, 1, -0.6, -0.8); } else { inside(g, K, b, shade, 2, -0.9, -1.2); inside(g, K, b, lit, 1.4, 0.9, 1.1); }
+  }
+  /** A card moulding round a box, `t` wide. */
+  function moulding(g, K, x, y, w, h, t, r, color, T) {
+    const hole = [x + t, y + t, w - 2 * t, h - 2 * t, Math.max(3, r - t * 0.6)], ring = () => { g.beginPath(); box(g, x, y, w, h, r); box(g, ...hole); };
+    g.save(); shadow(g, K, ink(T, 0.34), 7, 1.2, 3.6); ring(); g.fillStyle = color; g.fill('evenodd'); g.restore();
+    g.save(); ring(); g.clip('evenodd');
+    g.save(); g.globalCompositeOperation = 'multiply'; tile(g, T.art.paper, x, y, w, h, 200, false, 20); g.restore();
+    inside(g, K, [x, y, w, h, r], ink(T, 0.34), 3, -1.2, -1.6); inside(g, K, [x, y, w, h, r], `rgba(255,255,255,${T.dark ? 0.24 : 1})`, 1.8, 1.1, 1.3);
+    for (const [c, d] of [[ink(T, 0.40), -1.4], [`rgba(255,255,255,${T.dark ? 0.16 : 0.9})`, 1.1]]) { g.save(); shadow(g, K, c, 2.4, d, d * 1.2); g.fillStyle = color; g.beginPath(); box(g, ...hole); g.fill(); g.restore(); }
     g.restore();
-    inside(g, K, [x, y, w, h, 9], ink(T, 0.55), 9, 2.5, 5);
-    const X = x - 4, Y = y - 4, W = w + 8, H = h + 8, u = W / 19, s = 7.4 * u;
-    timber(g, K, X, Y, W, H, 9, 11, T, night(T, 0.34));
-    g.save(); shadow(g, K, ink(T, 0.4), 3, 1, 2.5);
-    g.drawImage(A.vineTop, X - 0.42 * u, Y - 0.62 * u, s, s); g.drawImage(A.vineLow, X + W - s + 0.42 * u, Y + H - s + 0.62 * u, s, s); g.restore();
   }
-
-  function drawLane(g, x, y, w, h, off, T, rnd) {
-    const K = scaleOf(g), half = h / 2 - 1;
-    const gr = g.createLinearGradient(0, y - half - 3, 0, y + half + 5); // the ground is worn darker under the track
-    gr.addColorStop(0, ink(T, 0)); gr.addColorStop(0.25, ink(T, 0.13)); gr.addColorStop(0.8, ink(T, 0.13)); gr.addColorStop(1, ink(T, 0)); wash(g, gr, x + 6, y - half - 3, w - 12, half * 2 + 8);
-    const n = Math.round((w - 12) / 13.2), step = (w - 12) / n;
-    for (let i = 0; i <= n; i++) {
-      const sw = 6.6, sx = x + 6 + i * step - sw / 2 + (rnd() - 0.5) * 0.8, top = y - half + rnd() * 1.4, tall = half * 2 - rnd() * 1.6;
-      g.save(); shadow(g, K, ink(T, 0.42), 2.5, 0.8, 2.2); g.fillStyle = '#7a5637'; g.beginPath(); box(g, sx, top, sw, tall, 1.6); g.fill(); g.restore();
-      g.save(); g.beginPath(); box(g, sx, top, sw, tall, 1.6); g.clip(); tile(g, T.art.wood, sx, top, sw, tall, 90, true, i * 37 % 90);
-      wash(g, `rgba(${rnd() < 0.5 ? '255,226,184' : '50,28,10'},${rnd() * 0.16})`, sx, top, sw, tall); if (T.dark) wash(g, 'rgba(14,9,5,.30)', sx, top, sw, tall); g.restore();
-      inside(g, K, [sx, top, sw, tall, 1.6], 'rgba(255,238,210,.55)', 1, 0.7, 0.8); inside(g, K, [sx, top, sw, tall, 1.6], 'rgba(40,20,6,.5)', 1.2, -0.7, -0.9);
-    }
-    for (const s of [-1, 1]) rod(g, K, x + 3, y + s * off, w - 6, 3.2, T, T.dark ? ['#dcdad2', '#96938a', '#4f4c45'] : undefined);
+  const BRASS = ['#fff0bd', '#cfa14a', '#7c5720'], brass = (T) => (T.dark ? ['#f5dfa4', '#b98c40', '#5f4218'] : BRASS);
+  // A thin brass line let into the card.
+  function fillet(g, K, b, T, thick = 1.8) {
+    const [x, y, w, h] = b, c = brass(T), gr = g.createLinearGradient(x, y, x + w, y + h); [0, 1, 2, 1, 0, 1, 2].forEach((k, i) => gr.addColorStop(i / 6, c[k]));
+    g.save(); shadow(g, K, ink(T, 0.45), 1.4, 0.5, 0.9); g.strokeStyle = gr; g.lineWidth = thick; g.beginPath(); box(g, ...b); g.stroke(); g.restore();
   }
-
-  // side 1: the mouth is on its right. It reaches a little further over the track than the drawn one.
-  function drawHood(g, x, y, w, h, side, T) {
-    const K = scaleOf(g), img = T.art.tunnel, H = h + 3, W = H * img.width / img.height, mouth = side > 0 ? x - 1 + W : x + w + 1 - W;
-    g.save(); g.translate(mouth - side * 5, y + h / 2); g.scale(1, (h - 8) / 38); // the dark of the tunnel, spilling out over the track
-    const gr = g.createRadialGradient(0, 0, 0, 0, 0, 19); gr.addColorStop(0, 'rgba(10,7,3,.85)'); gr.addColorStop(0.35, 'rgba(10,7,3,.62)'); gr.addColorStop(1, 'rgba(10,7,3,0)'); g.fillStyle = gr; g.fillRect(-20, -19, 40, 38); g.restore();
-    g.save(); shadow(g, K, ink(T, 0.4), 5, 1.5, 3); g.translate(side > 0 ? x - 1 : x + w + 1, y - 1.5); g.scale(side, 1); g.drawImage(img, 0, 0, W, H); g.restore();
-    if (T.dark) { g.save(); g.globalCompositeOperation = 'source-atop'; wash(g, 'rgba(6,16,8,.30)', x - 14, y - 10, w + 28, h + 22); g.restore(); }
+  function stud(g, K, x, y, r, T) {
+    const c = brass(T), gr = g.createRadialGradient(x - r * 0.4, y - r * 0.5, 0, x, y, r); c.forEach((v, i) => gr.addColorStop(i / 2, v));
+    g.save(); shadow(g, K, ink(T, 0.5), 1.4, 0.4, 0.9); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); g.restore();
   }
-
-  function drawSiding(g, x, y, w, h, off, T, i) {
-    const K = scaleOf(g), b = [x, y, w, h, 9], cy = y + h / 2 - 5;
-    g.save(); shadow(g, K, ink(T, 0.34), 6, 1, 3.5); g.fillStyle = T.slab[1]; g.beginPath(); box(g, ...b); g.fill(); g.restore();
-    g.save(); g.beginPath(); box(g, ...b); g.clip(); tile(g, T.dark ? T.art.wood : T.art.plank, x, y, w, h, 130, false, 47 * i + 13); if (T.dark) wash(g, 'rgba(14,9,5,.44)', x, y, w, h); g.restore();
-    inside(g, K, b, `rgba(255,248,232,${T.dark ? 0.32 : 0.95})`, 1.6, 1, 1.2); inside(g, K, b, `rgba(70,42,18,${T.dark ? 0.6 : 0.42})`, 2.6, -1, -1.6);
-    rod(g, K, x + 9, cy, w - 18, 3.4, T, T.dark ? ['#dcdad2', '#96938a', '#4f4c45'] : undefined);
-    for (const px of [x + 7, x + w - 12]) { // brackets
-      g.save(); shadow(g, K, ink(T, 0.45), 2, 0.6, 1.4); const gr = g.createLinearGradient(px, 0, px + 5, 0); gr.addColorStop(0, '#b98a5a'); gr.addColorStop(1, '#6b472a'); g.fillStyle = gr; g.beginPath(); box(g, px, cy - 5, 5, 10, 1.8); g.fill(); g.restore();
-    }
-  }
+  const CLASSIC = {
+    frame(g, x, y, w, h, t, T) {
+      const K = scaleOf(g); moulding(g, K, x, y, w, h, t, 13, T.card.frame, T);
+      fillet(g, K, [x + t * 0.52, y + t * 0.52, w - t * 1.04, h - t * 1.04, 9.5], T);
+    },
+    over() {},
+    yard(g, x, y, w, h, T, c) {
+      const K = scaleOf(g);
+      card(g, K, [x, y, w, h, 12], T.card.yard, T, { sunk: true, edge: 0 });
+      for (let i = 0; i < c.cols; i++) for (let k = 0; k < c.rows; k++) { // a pressed place for each cart
+        const b = [c.x + i * c.g + 2.6, c.y + k * c.g + 2.6, c.g - 5.2, c.g - 5.2, 5];
+        g.fillStyle = ink(T, 0.035); g.beginPath(); box(g, ...b); g.fill(); inside(g, K, b, ink(T, 0.20), 3.4, 1, 1.6); inside(g, K, b, `rgba(255,255,255,${T.dark ? 0.10 : 0.8})`, 1, -0.6, -0.8);
+      }
+      inside(g, K, [x, y, w, h, 12], ink(T, 0.42), 9, 2, 4);
+      moulding(g, K, x - 3, y - 3, w + 6, h + 6, 7.5, 14, T.card.frame, T);
+    },
+    lane(g, x, y, w, h, off, T, rnd) {
+      const K = scaleOf(g), half = h / 2 - 0.5;
+      card(g, K, [x + 4, y - half, w - 8, half * 2, 5], T.card.bed, T, { sunk: true, from: 60 });
+      const n = Math.round((w - 16) / 12), step = (w - 16) / n;
+      for (let i = 0; i <= n; i++) card(g, K, [x + 8 + i * step - 2.7, y - half + 2.4, 5.4, half * 2 - 4.8, 1], T.card.kraft[i % 3 ? 0 : 1], T, { lift: 1.1, from: i * 23 % 170, edge: 0.7 });
+      for (const s of [-1, 1]) rod(g, K, x + 4, y + s * off, w - 8, 2.8, T, brass(T));
+    },
+    hood(g, x, y, w, h, side, T) { // a tunnel of bent card, with a lip and two brass studs
+      const K = scaleOf(g), W = w + 5, X = side > 0 ? x : x + w - W, lip = side > 0 ? X + W - 7 : X, mouth = side > 0 ? X + W : X;
+      g.save(); g.translate(mouth, y + h / 2); g.scale(1, (h - 8) / 34); const m = g.createRadialGradient(0, 0, 0, 0, 0, 15); m.addColorStop(0, 'rgba(24,14,5,.72)'); m.addColorStop(0.35, 'rgba(24,14,5,.45)'); m.addColorStop(1, 'rgba(24,14,5,0)'); g.fillStyle = m; g.fillRect(-15, -17, 30, 34); g.restore();
+      const bent = (b) => { const gr = g.createLinearGradient(0, b[1], 0, b[1] + b[3]); [[0, 'rgba(60,34,10,.26)'], [0.10, 'rgba(255,255,255,.10)'], [0.30, `rgba(255,255,255,${T.dark ? 0.22 : 0.42})`], [0.60, 'rgba(60,34,10,.04)'], [1, 'rgba(50,28,8,.48)']].forEach(([a, c]) => gr.addColorStop(a, c)); g.save(); g.beginPath(); box(g, ...b); g.clip(); wash(g, gr, ...b.slice(0, 4)); g.restore(); };
+      const body = [X, y + 1.5, W, h - 3, 8], rim = [lip, y - 1, 7, h + 2, 3.4];
+      card(g, K, body, T.card.kraft[0], T, { from: 30 }); bent(body); card(g, K, rim, T.card.kraft[1], T, { lift: 2, from: 90 }); bent(rim);
+      for (const s of [0.2, 0.8]) stud(g, K, side > 0 ? X + 8 : X + W - 8, y + h * s, 2, T);
+    },
+    siding(g, x, y, w, h, off, T, i) {
+      const K = scaleOf(g), cy = y + h / 2 - 5;
+      card(g, K, [x, y, w, h, 10], T.card.frame, T, { from: 40 * i + 15 });
+      const b = [x + 4, y + 4, w - 8, h - 8, 7]; inside(g, K, b, ink(T, 0.16), 1.4, 0.7, 1); g.strokeStyle = `rgba(255,255,255,${T.dark ? 0.08 : 0.7})`; g.lineWidth = 0.8; g.beginPath(); box(g, b[0] - 0.4, b[1] - 0.2, b[2] + 1.2, b[3] + 1.2, 7.4); g.stroke();
+      rod(g, K, x + 11, cy, w - 22, 3.2, T, brass(T)); for (const px of [x + 11, x + w - 11]) { const c = brass(T); g.save(); g.translate(px, cy); g.rotate(Math.PI / 2); rod(g, K, -4.6, 0, 9.2, 3.6, T, c); g.restore(); }
+    },
+    wheels: ['#a9966f', '#6b5a3d', '#352a1a'],
+    skin: 'paper',
+    blooms: ['flower1', 'flower2', 'flower3'],
+  };
+  const BOARD = { garden: GARDEN, classic: CLASSIC };
 
   // ---------- Carts ----------
-  /** The same cart as looks.js draws, in glazed wood: `c` holds its colors, `arrow` draws its arrow. */
+  /** The same cart as looks.js draws, glazed: `c` holds its colors, `arrow` draws its arrow. */
   function drawCart(g, hex, T, { x, y, w, h, horiz, size, inset, c, arrow, mix }) {
     const K = scaleOf(g), r = Math.min(9, size * 0.24), wl = Math.min(9.5, size * 0.24), wt = 4.6;
     for (const f of [0.2, 0.8]) for (const s of [0, 1]) { // bronze wheels
       const bx = horiz ? x + w * f - wl / 2 : s ? x + w - 1.8 : x - wt + 1.8, by = horiz ? (s ? y + h - 1.4 : y - wt + 1.8) : y + h * f - wl / 2, ww = horiz ? wl : wt, wh = horiz ? wt : wl;
-      g.save(); shadow(g, K, ink(T, 0.4), 2, 0.5, 1.5); const gr = g.createLinearGradient(bx, by, bx + ww, by + wh); gr.addColorStop(0, '#c39468'); gr.addColorStop(0.5, '#855a37'); gr.addColorStop(1, '#4b2f1b'); g.fillStyle = gr; g.beginPath(); box(g, bx, by, ww, wh, 2.2); g.fill(); g.restore();
+      g.save(); shadow(g, K, ink(T, 0.4), 2, 0.5, 1.5); const gr = g.createLinearGradient(bx, by, bx + ww, by + wh); BOARD[T.id].wheels.forEach((v, i) => gr.addColorStop(i / 2, v)); g.fillStyle = gr; g.beginPath(); box(g, bx, by, ww, wh, 2.2); g.fill(); g.restore();
     }
     g.save(); shadow(g, K, ink(T, 0.46), 5, 1.4, 4); g.fillStyle = mix(hex, -0.42); g.beginPath(); box(g, x, y, w, h + 2, r); g.fill(); g.restore();
     const body = [x, y, w, h, r];
     const gr = g.createLinearGradient(x, y, x + w * 0.35, y + h); gr.addColorStop(0, mix(hex, 0.20)); gr.addColorStop(0.5, hex); gr.addColorStop(1, mix(hex, -0.12));
     g.fillStyle = gr; g.beginPath(); box(g, ...body); g.fill();
+    const skin = T.art[BOARD[T.id].skin]; // paper or the like, over the paint
+    if (skin) { g.save(); g.beginPath(); box(g, ...body); g.clip(); g.globalCompositeOperation = 'multiply'; tile(g, skin, x, y, w, h, 200, false, 50); g.restore(); }
     inside(g, K, body, 'rgba(30,14,4,.42)', 3, -1.4, -2); inside(g, K, body, 'rgba(255,255,255,.75)', 2.2, 1.3, 1.6);
     g.strokeStyle = c.edge; g.lineWidth = 1; g.beginPath(); box(g, x + 0.3, y + 0.3, w - 0.6, h - 0.6, r); g.stroke();
     const bin = [x + inset, y + inset, w - inset * 2, h - inset * 2, 4.5];
@@ -169,10 +250,18 @@
 
   /** What grows in the yard when a picture is finished. False: looks.js draws it. */
   function drawBloom(g, kind, s, T) {
-    const img = kind % 3 === 2 ? T.art.daisy2 : T.art.daisy;
+    const names = BOARD[T.id].blooms, img = names && T.art[names[kind % names.length]];
     if (!img) return false;
     g.save(); shadow(g, scaleOf(g), ink(T, 0.4), 4, 1, 3); g.rotate(kind); g.drawImage(img, -s * 0.46, -s * 0.46, s * 0.92, s * 0.92); g.restore(); return true;
   }
 
-  globalThis.SandArt = { load, ready, drawFrame, drawOver, drawYard, drawLane, drawHood, drawSiding, drawCart, drawBloom };
+  globalThis.SandArt = {
+    load, ready, drawCart, drawBloom,
+    drawFrame: (g, x, y, w, h, t, T) => BOARD[T.id].frame(g, x, y, w, h, t, T),
+    drawOver: (g, x, y, w, h, T) => BOARD[T.id].over(g, x, y, w, h, T),
+    drawYard: (g, x, y, w, h, T, grid, rnd) => BOARD[T.id].yard(g, x, y, w, h, T, grid, rnd),
+    drawLane: (g, x, y, w, h, off, T, rnd) => BOARD[T.id].lane(g, x, y, w, h, off, T, rnd),
+    drawHood: (g, x, y, w, h, side, T) => BOARD[T.id].hood(g, x, y, w, h, side, T),
+    drawSiding: (g, x, y, w, h, off, T, i) => BOARD[T.id].siding(g, x, y, w, h, off, T, i),
+  };
 })();
