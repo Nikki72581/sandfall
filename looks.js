@@ -516,7 +516,7 @@
       g.fillStyle = gr; g.beginPath(); g.moveTo(w * a + h * 0.3, 0); g.lineTo(w * b + h * 0.3, 0); g.lineTo(w * b - h * 0.2, h); g.lineTo(w * a - h * 0.2, h); g.closePath(); g.fill();
     }
     const rnd = mulberry32(23);
-    if (T.id === 'winter') { // frost creeping in from the corners
+    if (T.id === 'winter' && !T.art) { // frost creeping in from the corners
       g.lineCap = 'round';
       for (const [cx, cy, a0] of [[0, 0, 0], [w, 0, Math.PI / 2], [w, h, Math.PI], [0, h, -Math.PI / 2]]) {
         for (let i = 0; i < 9; i++) {

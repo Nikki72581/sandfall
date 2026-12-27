@@ -14,6 +14,7 @@
   'use strict';
   const TAU = Math.PI * 2;
   const FILES = {
+    winter: { ice: 'winter/ice', frost: 'winter/frost', bank: 'winter/bank', bankUp: 'winter/bank-up', cap1: 'winter/cap-1', cap2: 'winter/cap-2', cap3: 'winter/cap-3', mound: 'winter/mound', tunnel: 'winter/tunnel', flake1: 'winter/flake-1', flake2: 'winter/flake-2', flake3: 'winter/flake-3' },
     cabin: { honey: 'cabin/honey', plank: 'cabin/plank', wood: 'cabin/walnut', grain: 'cabin/grain', roof: 'cabin/roof', leaf1: 'cabin/leaf-1', leaf2: 'cabin/leaf-2', leaf3: 'cabin/leaf-3' },
     classic: { paper: 'classic/paper', flower1: 'classic/flower-1', flower2: 'classic/flower-2', flower3: 'classic/flower-3' },
     garden: { turf: 'garden/turf', wood: 'garden/oak', plank: 'garden/plank', vine: 'garden/vine-frame', vineTop: 'garden/vine-top', vineLow: 'garden/vine-low', tunnel: 'garden/tunnel', daisy: 'garden/daisy', daisy2: 'garden/daisy-2' },
@@ -46,7 +47,7 @@
     shadow(g, K, color, blur, dx + far, dy); g.fillStyle = '#000';
     g.beginPath(); g.rect(x - 60 - far, y - 60, w + 120, h + 120); box(g, x - far, y, w, h, r); g.fill('evenodd'); g.restore();
   }
-  const MIRROR = ['wood', 'plank', 'turf', 'honey', 'grain']; // these show an edge where they repeat, unless every other one is mirrored
+  const MIRROR = ['wood', 'plank', 'turf', 'honey', 'grain', 'ice']; // these show an edge where they repeat, unless every other one is mirrored
   /** Repeat a picture over a box, `size` across. Turned a quarter when `upright`. */
   function tile(g, img, x, y, w, h, size, upright = false, from = 0) {
     g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
@@ -270,7 +271,79 @@
     bolts: true,
     blooms: ['leaf1', 'leaf2', 'leaf3'],
   };
-  const BOARD = { garden: GARDEN, classic: CLASSIC, cabin: CABIN };
+  // ---------- Winter Frost: clear ice under settled snow ----------
+  /** The same picture by moonlight: snow is pale blue at night. */
+  const moonlit = new Map();
+  function snow(T, name) {
+    const img = T.art[name]; if (!T.dark) return img;
+    if (!moonlit.has(img)) {
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d');
+      g.drawImage(img, 0, 0); g.globalCompositeOperation = 'multiply'; g.fillStyle = '#c6d9e7'; g.fillRect(0, 0, c.width, c.height);
+      g.globalCompositeOperation = 'destination-in'; g.drawImage(img, 0, 0); moonlit.set(img, c);
+    }
+    return moonlit.get(img);
+  }
+  /** Snow settled along a top edge. */
+  function settle(g, T, name, x, y, w, h) { g.save(); shadow(g, scaleOf(g), ink(T, 0.34), 1.8, 0.4, 1.2); g.drawImage(snow(T, name), x, y, w, h); g.restore(); }
+  /** Ice in a box, or in a ring `t` wide: clouds and fine cracks inside, bright bevelled edges. */
+  function ice(g, K, b, T, colors, { t = 0, from = 0, cloud = 0.7, size = 300, lift = 3 } = {}) {
+    const [x, y, w, h, r0] = b, hole = [x + t, y + t, w - 2 * t, h - 2 * t, Math.max(4, r0 - t * 0.5)], shape = () => { g.beginPath(); box(g, ...b); if (t) box(g, ...hole); };
+    const gr = g.createLinearGradient(x, y, x + w * 0.4, y + h); colors.forEach((c, i) => gr.addColorStop(i / (colors.length - 1), c));
+    g.save(); if (lift) shadow(g, K, ink(T, 0.34), lift * 2.2, lift * 0.3, lift); shape(); g.fillStyle = gr; g.fill('evenodd'); g.restore();
+    g.save(); shape(); g.clip('evenodd');
+    g.save(); g.globalAlpha = cloud; tile(g, T.art.ice, x, y, w, h, size, false, from); g.restore();
+    if (t) { inside(g, K, b, `rgba(30,84,120,${T.dark ? 0.55 : 0.42})`, 2.6, -1.1, -1.5); inside(g, K, b, `rgba(255,255,255,${T.dark ? 0.62 : 1})`, 1.6, 1.2, 1.4); }
+    if (t) for (const [c, d] of [[`rgba(20,62,94,${T.dark ? 0.6 : 0.42})`, -1.2], [`rgba(255,255,255,${T.dark ? 0.4 : 0.95})`, 1]]) { g.save(); shadow(g, K, c, 2, d, d * 1.2); g.fillStyle = colors[0]; g.beginPath(); box(g, ...hole); g.fill(); g.restore(); }
+    if (t) { g.strokeStyle = `rgba(255,255,255,${T.dark ? 0.26 : 0.75})`; g.lineWidth = 1; g.beginPath(); box(g, x + t * 0.5, y + t * 0.5, w - t, h - t, r0 - t * 0.2); g.stroke(); } // light caught inside
+    g.restore();
+  }
+  const ICE = (T) => (T.dark ? ['#4d8099', '#2c5670', '#3d6f8a'] : ['#cfe7f3', '#9fc9de', '#bcdcea']), STEEL = (T) => (T.dark ? ['#e2eef5', '#8ba6b6', '#3f5766'] : ['#ffffff', '#a9bfcc', '#5f7a8a']);
+  const WINTER = {
+    frame(g, x, y, w, h, t, T) { ice(g, scaleOf(g), [x, y, w, h, 11], T, ICE(T), { t, size: 220 }); },
+    over(g, x, y, w, h, T) {
+      const s = Math.min(46, w * 0.13);
+      g.save(); g.globalAlpha = T.dark ? 0.5 : 0.72; for (const side of [1, -1]) { g.save(); g.translate(side > 0 ? x + 10 : x + w - 10, y + 10); g.scale(side, 1); g.drawImage(T.art.frost, 0, 0, s, s); g.restore(); } g.restore();
+      settle(g, T, 'cap3', x + 1, y - 5.5, w - 2, 14.5);
+    },
+    yard(g, x, y, w, h, T, c) {
+      const K = scaleOf(g);
+      ice(g, K, [x, y, w, h, 12], T, T.dark ? ['#2f536b', '#1f3e54', '#264a61'] : ['#bcd9e8', '#9dc4d9', '#b0d1e2'], { cloud: T.dark ? 0.34 : 0.8, size: 420, lift: 0 });
+      g.save(); g.beginPath(); box(g, x, y, w, h, 12); g.clip(); g.lineCap = 'round'; // two old skate marks
+      for (const o of [0, 5]) for (const [k, d] of [[`rgba(255,255,255,${T.dark ? 0.12 : 0.7})`, 0], [ink(T, T.dark ? 0.2 : 0.07), 1]]) { g.strokeStyle = k; g.lineWidth = 1; g.beginPath(); g.moveTo(x - 5, y + h * 0.80 + o + d); g.bezierCurveTo(x + w * 0.3, y + h * 0.62 + o + d, x + w * 0.62, y + h * 0.88 + o + d, x + w + 5, y + h * 0.42 + o * 1.6 + d); g.stroke(); }
+      g.restore();
+      inside(g, K, [x, y, w, h, 12], ink(T, 0.38), 9, 2, 5);
+      const B = 15, X = x - 5, Y = y - 6, W = w + 10, H = h + 12, L = 240, V = [snow(T, 'bankUp'), snow(T, 'bank')];
+      const ring = document.createElement('canvas'), k = K, q = ring.getContext('2d'); ring.width = Math.ceil((W + 12) * k); ring.height = Math.ceil((H + 12) * k); q.scale(k, k); q.translate(6 - X, 6 - Y);
+      q.save(); q.beginPath(); box(q, X, Y, W, H, 13); q.clip();
+      for (const [px, from] of [[X, 0], [X + W - B, 90]]) for (let p = Y - from; p < Y + H; p += L) q.drawImage(V[0], px, p, B, L);
+      for (const [py, from] of [[Y, 40], [Y + H - B, 150]]) for (let p = X - from; p < X + W; p += L) q.drawImage(V[1], p, py, L, B);
+      q.restore(); for (const [px, py, a] of [[X + 10, Y + 9, 0], [X + W - 10, Y + 9, 1.4], [X + 10, Y + H - 9, 5.4], [X + W - 10, Y + H - 9, 2]]) { q.save(); q.translate(px, py); q.scale(a % 2 > 1 ? -1 : 1, 1); q.drawImage(snow(T, 'mound'), -12.5, -12.5, 25, 25); q.restore(); }
+      g.save(); shadow(g, K, ink(T, 0.40), 4, 0.8, 2.4); g.drawImage(ring, X - 6, Y - 6, ring.width / k, ring.height / k); g.restore();
+    },
+    lane(g, x, y, w, h, off, T, rnd) {
+      const K = scaleOf(g), half = h / 2 - 1, gr = g.createLinearGradient(0, y - half - 3, 0, y + half + 5);
+      gr.addColorStop(0, ink(T, 0)); gr.addColorStop(0.25, ink(T, 0.10)); gr.addColorStop(0.8, ink(T, 0.10)); gr.addColorStop(1, ink(T, 0)); wash(g, gr, x + 6, y - half - 3, w - 12, half * 2 + 8);
+      const n = Math.round((w - 12) / 13.2), step = (w - 12) / n, tie = T.dark ? ['#7793a5', '#4a6679'] : ['#d6e3eb', '#9db5c3'];
+      for (let i = 0; i <= n; i++) { // frosted sleepers
+        const b = [x + 6 + i * step - 3.2, y - half + rnd(), 6.4, half * 2 - 1 - rnd(), 1.8], c = g.createLinearGradient(b[0], 0, b[0] + 6.4, 0); tie.forEach((v, j) => c.addColorStop(j, v));
+        g.save(); shadow(g, K, ink(T, 0.40), 2.4, 0.7, 2); g.fillStyle = c; g.beginPath(); box(g, ...b); g.fill(); g.restore();
+        inside(g, K, b, `rgba(255,255,255,${T.dark ? 0.45 : 0.95})`, 1, 0.7, 0.9); inside(g, K, b, ink(T, 0.4), 1.2, -0.6, -0.8);
+      }
+      for (const s of [-1, 1]) rod(g, K, x + 3, y + s * off, w - 6, 3.2, T, STEEL(T));
+    },
+    hood: (g, x, y, w, h, side, T) => shelter(g, x, y, w, h, side, T, snow(T, 'tunnel'), 0.12),
+    siding(g, x, y, w, h, off, T, i) {
+      const K = scaleOf(g), b = [x, y, w, h, 10], cy = y + h / 2 - 5;
+      ice(g, K, b, T, T.dark ? ['#34596f', '#23435a'] : ['#e3f0f7', '#c3dce9'], { from: 80 * i + 20, cloud: T.dark ? 0.25 : 0.6, size: 260 });
+      inside(g, K, b, `rgba(255,255,255,${T.dark ? 0.42 : 1})`, 1.6, 1, 1.2); inside(g, K, b, `rgba(30,84,120,${T.dark ? 0.6 : 0.36})`, 2.6, -1, -1.6);
+      rod(g, K, x + 9, cy, w - 18, 3.4, T, STEEL(T)); for (const px of [x + 9, x + w - 9]) { g.save(); g.translate(px, cy); g.rotate(Math.PI / 2); rod(g, K, -4.6, 0, 9.2, 3.6, T, STEEL(T)); g.restore(); }
+      settle(g, T, 'cap2', x + 3, y - 3.5, w - 6, 9);
+    },
+    top(g, x, y, w, T) { settle(g, T, w < 50 ? 'cap1' : 'cap2', x + 1, y - 2.6, w - 2, 7.2); }, // a little snow riding on each cart
+    wheels: ['#a3b4bf', '#566873', '#25323b'],
+    blooms: ['flake1', 'flake2', 'flake3'],
+  };
+  const BOARD = { garden: GARDEN, classic: CLASSIC, cabin: CABIN, winter: WINTER };
 
   // ---------- Carts ----------
   /** The same cart as looks.js draws, glazed: `c` holds its colors, `arrow` draws its arrow. */
@@ -294,6 +367,7 @@
     inside(g, K, bin, 'rgba(50,26,8,.50)', 3.6, 1.4, 2.4);
     g.strokeStyle = mix(hex, -0.4); g.globalAlpha = 0.7; g.lineWidth = 0.9; g.beginPath(); box(g, ...bin); g.stroke(); g.globalAlpha = 1;
     if (BOARD[T.id].bolts) for (const px of [x + 4.4, x + w - 4.4]) for (const py of [y + 4.4, y + h - 4.4]) stud(g, K, px, py, 1.35, T);
+    if (BOARD[T.id].top) BOARD[T.id].top(g, x, y, w, T);
     arrow();
   }
 
