@@ -22,6 +22,8 @@ There is no Zen mode and there are no hearts: you can never get stuck here, so t
 ## Themes
 Settings → Theme changes the picture frame and its glass, the track and tunnels, the yard, the carts, the sidings, the drifting pieces and the scenery. All seven have a light and a dark version and can be switched mid-scene: **Classic Paper** (brass rails on warm paper), **Garden** (a mown yard with a leafy hedge), **Candy Shop** (candy-cane rails on pink icing), **Woodland Cabin** (plank yard, timber frame), **Winter Frost** (icy rails across snow), **Zen Stone** (raked gravel, bamboo rails) and **Neon** (glowing rails in a dark yard). The landscapes keep their own sand colors, because the carts have to match the sand. Cart outlines and arrows are worked out from the sand color and the yard, so they always stand out; a test checks every combination.
 
+**Finished artwork (the 2.0 graphics):** Garden is built from pictures: an oak frame hung with ivy, short turf, mossy stone tunnels and glazed carts. The pictures are in `assets/`, the scripts that make them are in `docs/art/`, and `artwork.js` puts the board together from them. The other themes are still drawn by `looks.js`, which also stands in for Garden until its pictures have loaded.
+
 To retune a theme, start with `TOKENS` in `looks.js`. The page's scenery is at the end of the shared part of `style.css`.
 
 ## How to play
@@ -67,6 +69,7 @@ Plain HTML, CSS and JavaScript. It needs no build step and no dependencies.
 |---|---|
 | `more-games.js`, `more-games.css` | The small picture of a sibling game beside the progress bar, the line that sometimes shows on a finished level's card (its wording and how often), and the menu's link to cozyhillgames.com. The same in all five games |
 | `scenes.js` | Landscapes, palettes, the difficulty curve, which carts exist and how the yard is packed; which seed each Journey, Daily and Practice scene uses |
+| `artwork.js` | The themes that have finished pictures: loading them and building the board from them |
 | `looks.js` | The themes: colors, frames, tracks, yards, carts, particles, and the miniatures in Settings |
 | `move-home.js` | The move from the old address: addresses, and how two saves are merged |
 | `runs.js` | Clean runs, streaks, and which save belongs to which mode |

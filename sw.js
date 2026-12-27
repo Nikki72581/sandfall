@@ -11,14 +11,16 @@
  * a new page can never run with an old cached script. A new file must also be
  * added to CORE, or the game won't start offline.
  */
-const VERSION = 'v23';
+const VERSION = 'v24';
 const CACHE = `sandfall-${VERSION}`;
 const CORE = [
-  '/', '/index.html', '/move-home.js?v=23', '/style.css?v=23',
-  '/shared.js?v=23', '/scenes.js?v=23', '/looks.js?v=23', '/runs.js?v=23', '/game.js?v=23', '/more-games.js?v=23', '/more-games.css?v=23', '/pwa.js?v=23',
+  '/', '/index.html', '/move-home.js?v=24', '/style.css?v=24',
+  '/shared.js?v=24', '/scenes.js?v=24', '/artwork.js?v=24', '/looks.js?v=24', '/runs.js?v=24', '/game.js?v=24', '/more-games.js?v=24', '/more-games.css?v=24', '/pwa.js?v=24',
   '/fonts/ManropeVariable.ttf', '/manifest.webmanifest', '/favicon.svg',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/icon.svg',
   '/icons/games/untangle.svg', '/icons/games/pour.svg', '/icons/games/kindred.svg', '/icons/games/spheresweeper.svg',
+  '/assets/garden/turf.webp', '/assets/garden/oak.webp', '/assets/garden/plank.webp', '/assets/garden/vine-frame.webp', '/assets/garden/vine-top.webp', '/assets/garden/vine-low.webp',
+  '/assets/garden/tunnel.webp', '/assets/garden/daisy.webp', '/assets/garden/daisy-2.webp', '/assets/garden/shade-left.webp', '/assets/garden/shade-right.webp',
 ];
 
 self.addEventListener('install', (event) => {
