@@ -45,9 +45,10 @@
     back: ['#1c1916', '#141210'], glow: '255,226,180', glowA: 0.13, vignette: '0,0,0', shadow: '0,0,0', shadowK: 2, wheel: '#8b8276', slabText: '#c6bcad', focus: '#fff0d7',
   };
   const TOKENS = {
+    // card: the colors artwork.js gives the paper
     classic: {
-      light: { ground: ['#efe5d5', '#e3d6c1'], edge: ['#cdbb9f', '#fffaf2', '#f6ecdd'], bed: ['#dccfb9', '#cbbb9f'], sleeper: '#ab9270', rail: '#a5833f', railHi: '#f7e3ab', frame: ['#fffdf8', '#efe4d2'], trim: '#c9a45c', slab: ['#fdf8ef', '#eee3d1'], hood: ['#f6ecdd', '#d6c5aa'] },
-      dark: { ground: ['#39332c', '#2d2822'], edge: ['#1c1915', '#5a5147', '#463f37'], bed: ['#2a251f', '#211d18'], sleeper: '#5b4c39', rail: '#b08d4d', railHi: '#ecd397', frame: ['#4a423a', '#332d27'], trim: '#b8934f', slab: ['#36302a', '#2a2520'], hood: ['#51483e', '#362f28'] },
+      light: { ground: ['#f1e8d8', '#e6dac5'], edge: ['#cdbb9f', '#fffaf2', '#f6ecdd'], bed: ['#dccfb9', '#cbbb9f'], sleeper: '#ab9270', rail: '#a5833f', railHi: '#f7e3ab', frame: ['#fffdf8', '#efe4d2'], trim: '#c9a45c', slab: ['#fdf8ef', '#eee3d1'], hood: ['#f6ecdd', '#d6c5aa'], card: { frame: '#fffaf0', yard: '#f7ebd6', bed: '#eadbc1', kraft: ['#d8b88e', '#c6a276'] } },
+      dark: { ground: ['#2f4654', '#263a47'], edge: ['#15232c', '#58707d', '#3d5563'], bed: ['#22343f', '#1b2a34'], sleeper: '#7b6448', rail: '#b08d4d', railHi: '#ecd397', frame: ['#42596a', '#2f4452'], trim: '#b8934f', slab: ['#34495a', '#283b48'], hood: ['#8d7253', '#5d4a34'], back: ['#17252f', '#111c25'], card: { frame: '#40535f', yard: '#2e414d', bed: '#21313b', kraft: ['#9c8060', '#84694b'] } },
     },
     garden: {
       light: { ground: ['#d7e5bb', '#c2d79f'], edge: ['#4f7c39', '#6f9d4d', '#9cc477'], bed: ['#d3bf9c', '#bda47c'], sleeper: '#8a6a45', rail: '#77705a', railHi: '#ece4c6', frame: ['#fbf6e6', '#e6dcc0'], trim: '#6f9a4c', slab: ['#efe3c8', '#dccba6'], hood: ['#8fbb68', '#55823f'], back: ['#dde0c4', '#cbd0ab'] },
