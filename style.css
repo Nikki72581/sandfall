@@ -578,16 +578,33 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   --scene-top: #2a2025;
   --scene-bottom: #1f181c;
 }
+/* A warm plaster wall with the shadow of a maple branch across it, as in the other games. */
 :root[data-look='cabin'] {
-  --scene-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cg fill='none' stroke='%23a77d55' stroke-opacity='0.22' stroke-width='1.4'%3E%3Cpath d='M0 14C60 20 140 8 200 14' /%3E%3Cpath d='M0 40C60 36 140 44 200 40' /%3E%3Cpath d='M0 66C60 74 140 58 200 66' /%3E%3Cpath d='M0 92C60 86 140 98 200 92' /%3E%3Cpath d='M0 118C60 123 140 113 200 118' /%3E%3Cpath d='M0 146C60 138 140 154 200 146' /%3E%3Cpath d='M0 172C60 176 140 168 200 172' /%3E%3Cpath d='M0 194C60 191 140 197 200 194' /%3E%3Cellipse cx='130' cy='104' rx='14' ry='5'/%3E%3Cellipse cx='130' cy='104' rx='7' ry='2.4'/%3E%3C/g%3E%3C/svg%3E");
-  --scene-top: #f6ebdc;
-  --scene-bottom: #ead8c1;
+  --scene-art: radial-gradient(ellipse 90% 46% at 50% 46%, rgba(255,247,232,.7), transparent 75%);
+  --scene-top: #f0dfc6;
+  --scene-bottom: #e6d0b0;
+  --leaf-shade: rgba(110,66,30,.2);
 }
 :root[data-theme='dark'][data-look='cabin'] {
-  --scene-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cg fill='none' stroke='%23c79a6a' stroke-opacity='0.14' stroke-width='1.4'%3E%3Cpath d='M0 14C60 20 140 8 200 14' /%3E%3Cpath d='M0 40C60 36 140 44 200 40' /%3E%3Cpath d='M0 66C60 74 140 58 200 66' /%3E%3Cpath d='M0 92C60 86 140 98 200 92' /%3E%3Cpath d='M0 118C60 123 140 113 200 118' /%3E%3Cpath d='M0 146C60 138 140 154 200 146' /%3E%3Cpath d='M0 172C60 176 140 168 200 172' /%3E%3Cpath d='M0 194C60 191 140 197 200 194' /%3E%3Cellipse cx='130' cy='104' rx='14' ry='5'/%3E%3Cellipse cx='130' cy='104' rx='7' ry='2.4'/%3E%3C/g%3E%3C/svg%3E");
-  --scene-top: #2a221b;
-  --scene-bottom: #1f1914;
+  --scene-art: radial-gradient(ellipse 95% 46% at 50% 48%, rgba(150,90,48,.2), transparent 75%);
+  --scene-top: #2e1e15;
+  --scene-bottom: #1a100a;
+  --leaf-shade: rgba(168,94,46,.26);
 }
+:root[data-look='cabin'] .card { isolation: isolate; }
+:root[data-look='cabin'] .card::before,
+:root[data-look='cabin'] .card::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  aspect-ratio: 1;
+  background: var(--leaf-shade);
+  -webkit-mask: url('assets/cabin/maple-shadow.webp') 0 0 / 100% 100% no-repeat;
+  mask: url('assets/cabin/maple-shadow.webp') 0 0 / 100% 100% no-repeat;
+  pointer-events: none;
+}
+:root[data-look='cabin'] .card::before { top: 0; left: 0; width: min(66%, 42dvh); transform: scaleX(-1); }
+:root[data-look='cabin'] .card::after { bottom: 0; right: 0; width: min(54%, 34dvh); transform: scaleY(-1); }
 :root[data-look='winter'] {
   --scene-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='210' height='210'%3E%3Cdefs%3E%3Cg id='f' stroke-linecap='round'%3E%3Cpath d='M0-9V9M-7.8-4.5L7.8 4.5M-7.8 4.5L7.8-4.5'/%3E%3Cpath d='M-3-7L0-4 3-7M-3 7L0 4 3 7' /%3E%3C/g%3E%3C/defs%3E%3Cg fill='none' stroke='%238fb5c7' stroke-width='1.4' opacity='0.45'%3E%3Cuse href='%23f' transform='translate(30 34) scale(1)'/%3E%3Cuse href='%23f' transform='translate(140 26) scale(0.7)'/%3E%3Cuse href='%23f' transform='translate(96 96) scale(1.2)'/%3E%3Cuse href='%23f' transform='translate(20 150) scale(0.8)'/%3E%3Cuse href='%23f' transform='translate(170 150) scale(1)'/%3E%3Cuse href='%23f' transform='translate(70 180) scale(0.6)'/%3E%3Cuse href='%23f' transform='translate(180 86) scale(0.55)'/%3E%3Ccircle cx='60' cy='60' r='2' stroke='none' fill='%238fb5c7'/%3E%3Ccircle cx='120' cy='140' r='1.6' stroke='none' fill='%238fb5c7'/%3E%3Ccircle cx='160' cy='200' r='2' stroke='none' fill='%238fb5c7'/%3E%3Ccircle cx='10' cy='90' r='1.4' stroke='none' fill='%238fb5c7'/%3E%3Ccircle cx='110' cy='10' r='1.5' stroke='none' fill='%238fb5c7'/%3E%3Ccircle cx='196' cy='40' r='1.8' stroke='none' fill='%238fb5c7'/%3E%3C/g%3E%3C/svg%3E");
   --scene-top: #f1f6f8;
