@@ -1193,7 +1193,7 @@
   const put = (l) => ctx.drawImage(l.c, l.x, l.y, l.w, l.h);
   function buildLayers() {
     const { frameX: fx, frameY: fy, frameW: fw, frameH: fh, ground: G } = L, off = (L.gt - 6.5) / 2 - 0.5;
-    const hoodH = L.laneH + 12, hoods = [[L.trackX0 - 3, 1], [L.trackX1 + 3 - L.tunW, -1]], room = T.art ? 24 : 10; // the pictures reach further over the track
+    const hoodH = L.laneH + 12, hoods = [[L.trackX0 - 3, 1], [L.trackX1 + 3 - L.tunW, -1]], room = T.art ? 34 : 10; // the pictures reach further over the track
     layers = {
       board: layer(0, 0, L.W, L.H, (g) => {
         Looks.drawFrame(g, fx, fy, fw, fh, FRAME_W, T);

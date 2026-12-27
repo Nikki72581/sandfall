@@ -11,15 +11,17 @@
  * a new page can never run with an old cached script. A new file must also be
  * added to CORE, or the game won't start offline.
  */
-const VERSION = 'v25';
+const VERSION = 'v26';
 const CACHE = `sandfall-${VERSION}`;
 const CORE = [
-  '/', '/index.html', '/move-home.js?v=25', '/style.css?v=25',
-  '/shared.js?v=25', '/scenes.js?v=25', '/artwork.js?v=25', '/looks.js?v=25', '/runs.js?v=25', '/game.js?v=25', '/more-games.js?v=25', '/more-games.css?v=25', '/pwa.js?v=25',
+  '/', '/index.html', '/move-home.js?v=26', '/style.css?v=26',
+  '/shared.js?v=26', '/scenes.js?v=26', '/artwork.js?v=26', '/looks.js?v=26', '/runs.js?v=26', '/game.js?v=26', '/more-games.js?v=26', '/more-games.css?v=26', '/pwa.js?v=26',
   '/fonts/ManropeVariable.ttf', '/manifest.webmanifest', '/favicon.svg',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/icon.svg',
   '/icons/games/untangle.svg', '/icons/games/pour.svg', '/icons/games/kindred.svg', '/icons/games/spheresweeper.svg',
   '/assets/classic/paper.webp', '/assets/classic/flower-1.webp', '/assets/classic/flower-2.webp', '/assets/classic/flower-3.webp',
+  '/assets/cabin/honey.webp', '/assets/cabin/plank.webp', '/assets/cabin/walnut.webp', '/assets/cabin/grain.webp', '/assets/cabin/roof.webp', '/assets/cabin/maple-shadow.webp',
+  '/assets/cabin/leaf-1.webp', '/assets/cabin/leaf-2.webp', '/assets/cabin/leaf-3.webp',
   '/assets/garden/turf.webp', '/assets/garden/oak.webp', '/assets/garden/plank.webp', '/assets/garden/vine-frame.webp', '/assets/garden/vine-top.webp', '/assets/garden/vine-low.webp',
   '/assets/garden/tunnel.webp', '/assets/garden/daisy.webp', '/assets/garden/daisy-2.webp', '/assets/garden/shade-left.webp', '/assets/garden/shade-right.webp',
 ];
