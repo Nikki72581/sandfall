@@ -14,6 +14,7 @@
   'use strict';
   const TAU = Math.PI * 2;
   const FILES = {
+    candy: { icing: 'candy/icing', twist: 'candy/twist', twistUp: 'candy/twist-up', cane: 'candy/cane', drops: 'candy/drops', tunnel: 'candy/tunnel', sweet1: 'candy/swirl-1', sweet2: 'candy/swirl-2', sweet3: 'candy/wrapped' },
     winter: { ice: 'winter/ice', frost: 'winter/frost', bank: 'winter/bank', bankUp: 'winter/bank-up', cap1: 'winter/cap-1', cap2: 'winter/cap-2', cap3: 'winter/cap-3', mound: 'winter/mound', tunnel: 'winter/tunnel', flake1: 'winter/flake-1', flake2: 'winter/flake-2', flake3: 'winter/flake-3' },
     cabin: { honey: 'cabin/honey', plank: 'cabin/plank', wood: 'cabin/walnut', grain: 'cabin/grain', roof: 'cabin/roof', leaf1: 'cabin/leaf-1', leaf2: 'cabin/leaf-2', leaf3: 'cabin/leaf-3' },
     classic: { paper: 'classic/paper', flower1: 'classic/flower-1', flower2: 'classic/flower-2', flower3: 'classic/flower-3' },
@@ -47,7 +48,7 @@
     shadow(g, K, color, blur, dx + far, dy); g.fillStyle = '#000';
     g.beginPath(); g.rect(x - 60 - far, y - 60, w + 120, h + 120); box(g, x - far, y, w, h, r); g.fill('evenodd'); g.restore();
   }
-  const MIRROR = ['wood', 'plank', 'turf', 'honey', 'grain', 'ice']; // these show an edge where they repeat, unless every other one is mirrored
+  const MIRROR = ['wood', 'plank', 'turf', 'honey', 'grain', 'ice', 'icing']; // these show an edge where they repeat, unless every other one is mirrored
   /** Repeat a picture over a box, `size` across. Turned a quarter when `upright`. */
   function tile(g, img, x, y, w, h, size, upright = false, from = 0) {
     g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
@@ -60,6 +61,18 @@
   }
   const night = (T, a) => (T.dark ? a : 0);
   const wash = (g, color, x, y, w, h) => { g.fillStyle = color; g.fillRect(x, y, w, h); };
+
+  /** A picture as it looks at night: tinted in dark mode, as it is by day. */
+  const tinted = new Map();
+  function evening(T, name, color) {
+    const img = T.art[name]; if (!T.dark) return img;
+    if (!tinted.has(img)) {
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d');
+      g.drawImage(img, 0, 0); g.globalCompositeOperation = 'multiply'; g.fillStyle = color; g.fillRect(0, 0, c.width, c.height);
+      g.globalCompositeOperation = 'destination-in'; g.drawImage(img, 0, 0); tinted.set(img, c);
+    }
+    return tinted.get(img);
+  }
 
   // A wooden border: four mitred lengths, rounded like a picture moulding.
   function timber(g, K, x, y, w, h, t, r, T, night, img = T.art.wood) {
@@ -272,17 +285,7 @@
     blooms: ['leaf1', 'leaf2', 'leaf3'],
   };
   // ---------- Winter Frost: clear ice under settled snow ----------
-  /** The same picture by moonlight: snow is pale blue at night. */
-  const moonlit = new Map();
-  function snow(T, name) {
-    const img = T.art[name]; if (!T.dark) return img;
-    if (!moonlit.has(img)) {
-      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d');
-      g.drawImage(img, 0, 0); g.globalCompositeOperation = 'multiply'; g.fillStyle = '#c6d9e7'; g.fillRect(0, 0, c.width, c.height);
-      g.globalCompositeOperation = 'destination-in'; g.drawImage(img, 0, 0); moonlit.set(img, c);
-    }
-    return moonlit.get(img);
-  }
+  const snow = (T, name) => evening(T, name, '#c6d9e7'); // pale blue at night
   /** Snow settled along a top edge. */
   function settle(g, T, name, x, y, w, h) { g.save(); shadow(g, scaleOf(g), ink(T, 0.34), 1.8, 0.4, 1.2); g.drawImage(snow(T, name), x, y, w, h); g.restore(); }
   /** Ice in a box, or in a ring `t` wide: clouds and fine cracks inside, bright bevelled edges. */
@@ -343,7 +346,70 @@
     wheels: ['#a3b4bf', '#566873', '#25323b'],
     blooms: ['flake1', 'flake2', 'flake3'],
   };
-  const BOARD = { garden: GARDEN, classic: CLASSIC, cabin: CABIN, winter: WINTER };
+  // ---------- Candy Shop: pastel twists, sugared drops and icing ----------
+  const sweet = (T, name) => evening(T, name, '#cdbfd8'), DROPS = 5;
+  function drop(g, T, k, x, y, r) { const img = sweet(T, 'drops'), s = img.height, d = r * 1.09; g.save(); shadow(g, scaleOf(g), ink(T, 0.40), 2.4, 0.6, 1.8); g.drawImage(img, s * (k % DROPS), 0, s, s, x - d, y - d, d * 2, d * 2); g.restore(); }
+  /** A stick of twisted candy along x or down y, `thick` wide. */
+  function stick(g, T, name, x, y, len, thick, up = false) {
+    const K = scaleOf(g), img = sweet(T, name), L = thick * (up ? img.height / img.width : img.width / img.height), [w, h] = up ? [thick, len] : [len, thick];
+    g.save(); shadow(g, K, ink(T, 0.42), thick * 0.35, 0.6, thick * 0.2); g.fillStyle = T.dark ? '#a88fa6' : '#f3d5da'; g.beginPath(); box(g, x + 0.4, y + 0.4, w - 0.8, h - 0.8, thick / 2); g.fill(); g.restore();
+    g.save(); g.beginPath(); box(g, x, y, w, h, thick / 2); g.clip(); for (let p = 0; p < len; p += L) g.drawImage(img, up ? x : x + p, up ? y + p : y, up ? thick : L, up ? L : thick); g.restore();
+  }
+  /** A slab of icing. */
+  function iced(g, K, b, T, color, { size = 260, from = 0, lift = 3, soft = 1 } = {}) {
+    const [x, y, w, h] = b;
+    g.save(); if (lift) shadow(g, K, ink(T, 0.32), lift * 2, lift * 0.3, lift); g.fillStyle = color; g.beginPath(); box(g, ...b); g.fill(); g.restore();
+    g.save(); g.beginPath(); box(g, ...b); g.clip(); g.globalCompositeOperation = 'multiply'; g.globalAlpha = soft; tile(g, T.art.icing, x, y, w, h, size, false, from); g.restore();
+  }
+  const CANDY = {
+    frame(g, x, y, w, h, t, T) {
+      const o = t * 0.06, k = t * 0.94;
+      for (const px of [x + o, x + w - k - o]) stick(g, T, 'twistUp', px, y + 3, h - 6, k, true);
+      for (const py of [y + o, y + h - k - o]) stick(g, T, 'twist', x + 3, py, w - 6, k);
+    },
+    over(g, x, y, w, h, T) { [[x + 6, y + 6, 1], [x + w - 6, y + 6, 0], [x + 6, y + h - 6, 0], [x + w - 6, y + h - 6, 2]].forEach(([px, py, k]) => drop(g, T, k, px, py, 8.6)); },
+    yard(g, x, y, w, h, T, c, rnd) {
+      const K = scaleOf(g), b = [x, y, w, h, 13];
+      iced(g, K, b, T, T.dark ? '#4a313a' : '#fbe3e8', { size: Math.max(w, h) + 8, lift: 0, soft: T.dark ? 0.8 : 0.75 });
+      const hue = T.dark ? ['#b9788d', '#9680b8', '#7590bd', '#7fac9f'] : ['#ee9db6', '#bfa2e2', '#97b9ea', '#a5dccb'];
+      for (let i = 0; i < 16; i++) { // a few sprinkles, one to each patch of the yard
+        const px = x + w * ((i % 4) + 0.18 + rnd() * 0.64) / 4, py = y + h * (Math.floor(i / 4) + 0.18 + rnd() * 0.64) / 4;
+        g.save(); shadow(g, K, ink(T, 0.35), 1, 0.4, 0.9); g.translate(px, py); g.rotate(rnd() * 3.14); g.fillStyle = hue[i % 4]; g.beginPath(); box(g, -3.4, -1, 6.8, 2, 1); g.fill(); g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); box(g, -2.6, -0.7, 5.2, 0.6, 0.3); g.fill(); g.restore();
+      }
+      inside(g, K, b, ink(T, 0.38), 8, 1.8, 4);
+      const X = x + 1, Y = y, W = w - 2, H = h, R = 12, r = 5.3; // sugared drops all round
+      const sides = [W - 2 * R, H - 2 * R], turn = Math.PI * R / 2, total = 2 * (sides[0] + sides[1]) + 4 * turn, n = Math.round(total / (r * 2.02) / 6) * 6;
+      const order = [0, 4, 1, 4, 2, 4];
+      for (let i = 0; i < n; i++) {
+        let d = total * i / n, px, py, side = 0; const walk = [[X + R, Y, 1, 0], [X + W, Y + R, 0, 1], [X + W - R, Y + H, -1, 0], [X, Y + H - R, 0, -1]];
+        for (;; side++) {
+          const len = sides[side % 2], [sx, sy, dx, dy] = walk[side]; if (d < len) { px = sx + dx * d; py = sy + dy * d; break; } d -= len;
+          if (d < turn) { const a = d / R, ex = sx + dx * len, ey = sy + dy * len; px = ex + dx * R * Math.sin(a) - dy * R * (1 - Math.cos(a)); py = ey + dy * R * Math.sin(a) + dx * R * (1 - Math.cos(a)); break; } d -= turn;
+        }
+        drop(g, T, order[i % 6], px, py, r);
+      }
+    },
+    lane(g, x, y, w, h, off, T, rnd) {
+      const K = scaleOf(g), half = h / 2 - 1, n = Math.round((w - 12) / 13.2), step = (w - 12) / n, c = T.dark ? ['#a5775a', '#6d4a38'] : ['#efc99a', '#cf9a68'];
+      iced(g, K, [x + 4, y - half + 1, w - 8, half * 2 - 2, 6], T, T.dark ? '#3a2830' : '#f7e3dc', { lift: 0, soft: 0.6 }); inside(g, K, [x + 4, y - half + 1, w - 8, half * 2 - 2, 6], ink(T, 0.3), 4, 1, 2);
+      for (let i = 0; i <= n; i++) { // wafer fingers for sleepers
+        const b = [x + 6 + i * step - 3.3, y - half + rnd() * 0.8, 6.6, half * 2 - 1 - rnd() * 0.8, 1.8], gr = g.createLinearGradient(b[0], 0, b[0] + 6.6, 0); c.forEach((v, j) => gr.addColorStop(j, v));
+        g.save(); shadow(g, K, ink(T, 0.36), 2.2, 0.7, 1.8); g.fillStyle = gr; g.beginPath(); box(g, ...b); g.fill(); g.restore();
+        inside(g, K, b, `rgba(255,246,230,${T.dark ? 0.35 : 0.8})`, 1, 0.7, 0.8); inside(g, K, b, 'rgba(110,62,30,.42)', 1.1, -0.6, -0.8);
+      }
+      for (const s of [-1, 1]) stick(g, T, 'cane', x + 3, y + s * off - 2, w - 6, 4);
+    },
+    hood: (g, x, y, w, h, side, T) => shelter(g, x, y, w, h, side, T, sweet(T, 'tunnel'), 0.06),
+    siding(g, x, y, w, h, off, T, i) {
+      const K = scaleOf(g), b = [x, y, w, h, 11], cy = y + h / 2 - 5;
+      iced(g, K, b, T, T.dark ? '#573b45' : ['#fdf0ec', '#f6effb', '#edf3fc'][i % 3], { from: 70 * i + 10 });
+      inside(g, K, b, `rgba(255,255,255,${T.dark ? 0.26 : 1})`, 1.8, 1, 1.3); inside(g, K, b, ink(T, T.dark ? 0.5 : 0.28), 3, -1.2, -1.8);
+      stick(g, T, 'cane', x + 9, cy - 2.4, w - 18, 4.8);
+    },
+    wheels: ['#fff0f3', '#e9a3b8', '#a8607a'],
+    blooms: ['sweet1', 'sweet2', 'sweet3'],
+  };
+  const BOARD = { garden: GARDEN, classic: CLASSIC, cabin: CABIN, winter: WINTER, candy: CANDY };
 
   // ---------- Carts ----------
   /** The same cart as looks.js draws, glazed: `c` holds its colors, `arrow` draws its arrow. */
