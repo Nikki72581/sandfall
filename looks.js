@@ -20,6 +20,7 @@
   'use strict';
   const { mulberry32, mix, mixRGB, DIRS } = globalThis.SandScenes;
   const TAU = Math.PI * 2;
+  const Art = globalThis.SandArt; // pictures for some themes, once they have loaded (artwork.js)
 
   const LOOKS = [
     { id: 'classic', name: 'Classic Paper', description: 'Brass rails on warm paper' },
@@ -75,7 +76,7 @@
   };
   function tokens(id, dark) {
     const t = TOKENS[lookById(id).id][dark ? 'dark' : 'light'];
-    return { ...(dark ? DARK : LIGHT), ...t, id: lookById(id).id, dark };
+    return { ...(dark ? DARK : LIGHT), ...t, id: lookById(id).id, dark, art: Art ? Art.ready(lookById(id).id) : null };
   }
   const shadowOf = (T, a) => `rgba(${T.shadow},${Math.min(0.85, a * T.shadowK)})`;
 
@@ -375,6 +376,7 @@
 
   function drawYard(g, x, y, w, h, T, grid, seed = 5) {
     const rnd = mulberry32(seed);
+    if (T.art) { Art.drawYard(g, x, y, w, h, T, grid, rnd); return; }
     g.save();
     rr(g, x, y, w, h, T.id === 'cabin' ? 4 : 15);
     g.fillStyle = vgrad(g, y, y + h, T.ground); g.fill(); g.clip();
@@ -393,6 +395,7 @@
   // Fills the whole rectangle; the picture is drawn over the middle. `t` is
   // how wide the frame is.
   function drawFrame(g, x, y, w, h, t, T) {
+    if (T.art) { Art.drawFrame(g, x, y, w, h, t, T); return; }
     const rnd = mulberry32(11), r = T.id === 'cabin' ? 5 : 15;
     g.save(); g.shadowColor = shadowOf(T, 0.3); g.shadowBlur = 18; g.shadowOffsetY = 6;
     rr(g, x, y, w, h, r); g.fillStyle = T.frame[1]; g.fill(); g.restore();
@@ -470,6 +473,9 @@
       g.closePath(); g.fillStyle = vgrad(g, y - 4, y + 8, ['#ffffff', T.dark ? '#c3dbe6' : '#e6f1f6']); g.fill(); g.restore();
     },
   };
+
+  /** What hangs in front of the picture and its frame, if anything. */
+  function drawOver(g, x, y, w, h, T) { if (T.art) Art.drawOver(g, x, y, w, h, T); }
 
   // The gold frame that a clean run earns, drawn over the picture's own frame.
   function drawGold(g, x, y, w, h, t, square = false) {
@@ -567,6 +573,7 @@
   }
   function drawLane(g, x, y, w, h, off, T) {
     const rnd = mulberry32(31);
+    if (T.art) { Art.drawLane(g, x, y, w, h, off, T, rnd); return; }
     bed(g, x, y - h / 2, w, h, 8, T, rnd, T.bed);
     drawRails(g, x, w, y, off, h / 2, T, rnd);
     if (T.id === 'garden') for (let i = 0; i < 26; i++) { const px = x + 14 + rnd() * (w - 28), py = y + (rnd() < 0.5 ? -1 : 1) * (h / 2 - 1.5); leaf(g, px, py, 4 + rnd() * 2, rnd() * TAU, T.edge[1 + (i % 2)]); }
@@ -574,6 +581,7 @@
   }
   // The hood over each end of the lane. side 1: opening on its right.
   function drawHood(g, x, y, w, h, side, T) {
+    if (T.art) { Art.drawHood(g, x, y, w, h, side, T); return; }
     const rnd = mulberry32(side > 0 ? 41 : 43);
     g.save(); g.shadowColor = shadowOf(T, 0.32); g.shadowBlur = 9; g.shadowOffsetY = 3;
     rr(g, x, y, w, h, 9); g.fillStyle = vgrad(g, y, y + h, T.hood); g.fill(); g.restore();
@@ -599,6 +607,7 @@
 
   // A siding: a slab with a short length of rail and a buffer at each end.
   function drawSiding(g, x, y, w, h, off, T, i = 0) {
+    if (T.art) { Art.drawSiding(g, x, y, w, h, off, T, i); return; }
     const rnd = mulberry32(61 + i), cy = y + h / 2 - 5, r = T.id === 'cabin' ? 5 : 12;
     g.save(); g.shadowColor = shadowOf(T, 0.22); g.shadowBlur = 8; g.shadowOffsetY = 3;
     rr(g, x, y, w, h, r); g.fillStyle = vgrad(g, y, y + h, T.slab); g.fill(); g.restore();
@@ -627,6 +636,7 @@
     return { horiz, w: (horiz ? len * size : size) - 6.5, h: (horiz ? size : len * size) - 6.5 };
   }
   function drawCart(g, hex, len, dir, size, T, symbolRoom = false) {
+    if (T.art) { const b = cartBox(len, dir, size), c = cartColors(hex, T); Art.drawCart(g, hex, T, { x: -b.w / 2, y: -b.h / 2, w: b.w, h: b.h, horiz: b.horiz, size, inset: binInset(size), c, mix, arrow: () => drawArrow(g, hex, b, dir, size, T, c, symbolRoom) }); return; }
     const { horiz, w, h } = cartBox(len, dir, size), x = -w / 2, y = -h / 2;
     const c = cartColors(hex, T), id = T.id, neon = id === 'neon', rad = { zen: 11, cabin: 4.5, candy: 10 }[id] || 8;
     const rnd = mulberry32(len * 7 + dir);
@@ -666,7 +676,11 @@
     rr(g, bx, by, bw, bh, 4.5); g.strokeStyle = neon ? c.edge : mix(hex, -0.34); g.globalAlpha = neon ? 0.6 : 0.75; g.lineWidth = 1; g.stroke(); g.globalAlpha = 1;
     rr(g, bx - 0.9, by - 0.6, bw + 1.8, bh + 1.8, 5.2); g.strokeStyle = 'rgba(255,255,255,0.32)'; g.lineWidth = 0.7; g.stroke();
     CART_TOP[id] && CART_TOP[id](g, x, y, w, h, T, hex, horiz, rnd, size);
-    // arrow
+    drawArrow(g, hex, { horiz, w, h }, dir, size, T, c, symbolRoom);
+  }
+  // Which way a cart rolls, drawn in its bin.
+  function drawArrow(g, hex, { horiz, w, h }, dir, size, T, c, symbolRoom) {
+    const neon = T.id === 'neon', inset = binInset(size), bw = w - inset * 2, bh = h - inset * 2;
     const [dx, dy] = DIRS[dir], reach = (horiz ? w : h) * 0.5 - inset - 4.2, hs = Math.min(8, size * 0.21);
     const tail = symbolRoom ? reach - Math.min((horiz ? bh : bw) * 0.36, 6.5) * 2.6 - 2 : reach - 1;
     const tipX = dx * reach, tipY = dy * reach, baseX = tipX - dx * hs * 1.35, baseY = tipY - dy * hs * 1.35;
@@ -757,6 +771,7 @@
   // When a picture is finished the empty yard fills with these, centred on 0,0
   // and about `s` across. `hex` is one of the scene's own sand colors.
   function drawBloom(g, kind, s, hex, T) {
+    if (T.art && Art.drawBloom(g, kind, s, T)) return;
     const r = s * 0.42, soft = shift(hex, 0.3);
     g.save();
     g.shadowColor = T.id === 'neon' ? soft : shadowOf(T, 0.3); g.shadowBlur = T.id === 'neon' ? 12 : 5; g.shadowOffsetY = T.id === 'neon' ? 0 : 2.5;
@@ -816,6 +831,6 @@
 
   globalThis.SandLooks = {
     LOOKS, lookById, tokens, shadowOf, contrast, cartColors, PIECES,
-    rr, drawYard, drawFrame, drawGold, drawGlass, drawLane, drawHood, drawSiding, drawCart, cartBox, binInset, drawPiece, drawBloom, drawPreview,
+    rr, drawYard, drawFrame, drawOver, drawGold, drawGlass, drawLane, drawHood, drawSiding, drawCart, cartBox, binInset, drawPiece, drawBloom, drawPreview,
   };
 })();

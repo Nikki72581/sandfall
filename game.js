@@ -39,7 +39,7 @@
   const pctEl = $('pct');
   const doneEl = $('done');
   const soundBtn = $('soundBtn');
-  const FONT = "'Cormorant Garamond', Georgia, serif";
+  const FONT = "'Cozy Manrope', system-ui, sans-serif";
 
   // ---------- Helpers ----------
   const ease = (t) => -(Math.cos(Math.PI * t) - 1) / 2;
@@ -1193,7 +1193,7 @@
   const put = (l) => ctx.drawImage(l.c, l.x, l.y, l.w, l.h);
   function buildLayers() {
     const { frameX: fx, frameY: fy, frameW: fw, frameH: fh, ground: G } = L, off = (L.gt - 6.5) / 2 - 0.5;
-    const hoodH = L.laneH + 12, hoods = [[L.trackX0 - 3, 1], [L.trackX1 + 3 - L.tunW, -1]];
+    const hoodH = L.laneH + 12, hoods = [[L.trackX0 - 3, 1], [L.trackX1 + 3 - L.tunW, -1]], room = T.art ? 24 : 10; // the pictures reach further over the track
     layers = {
       board: layer(0, 0, L.W, L.H, (g) => {
         Looks.drawFrame(g, fx, fy, fw, fh, FRAME_W, T);
@@ -1202,7 +1202,8 @@
         state.sidings.forEach((_, i) => Looks.drawSiding(g, L.sidingX + i * (L.sidingW + 8), L.sidingY, L.sidingW, L.sidingH, off * sidingScale({ len: 3 }), T, i));
       }),
       glass: layer(L.picX, L.picY, L.picW, L.picH, (g) => { g.translate(L.picX, L.picY); Looks.drawGlass(g, L.picW, L.picH, T, state.sun); }),
-      hoods: hoods.map(([x, side]) => layer(x - 10, L.trackY - hoodH / 2 - 10, L.tunW + 20, hoodH + 22, (g) => Looks.drawHood(g, x, L.trackY - hoodH / 2, L.tunW, hoodH, side, T))),
+      hoods: hoods.map(([x, side]) => layer(x - room, L.trackY - hoodH / 2 - 10, L.tunW + room * 2, hoodH + 22, (g) => Looks.drawHood(g, x, L.trackY - hoodH / 2, L.tunW, hoodH, side, T))),
+      over: T.art ? layer(fx - 10, Math.max(0, fy - 10), fw + 20, fh + 20, (g) => Looks.drawOver(g, fx, fy, fw, fh, T)) : null,
       gold: layer(fx - 12, Math.max(0, fy - 12), fw + 24, fh + 24, (g) => Looks.drawGold(g, fx, fy, fw, fh, FRAME_W, look.id === 'cabin')),
     };
     picDirty = true;
@@ -1342,6 +1343,7 @@
     ctx.drawImage(layers.glass.c, x, y, w, h);
     ctx.restore();
     if (state.gold >= 0) drawGoldFrame();
+    if (layers.over) put(layers.over);
   }
   // The gold frame fades in, then a glint runs once around it.
   function drawGoldFrame() {
@@ -1519,7 +1521,7 @@
   function drawSidings() {
     ctx.font = `700 ${labelSize(13)}px ${FONT}`;
     ctx.fillStyle = T.label; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    ctx.fillText('S I D I N G S', L.frameX + L.frameW / 2, L.sidingY - 5);
+    ctx.fillText('Sidings', L.frameX + L.frameW / 2, L.sidingY - 5);
     for (let i = 0; i < state.sidings.length; i++) {
       const c = state.sidings[i];
       if (c && c.state === 'siding') drawRideCart(c, ...sidingCenter(i), sidingScale(c), true);
@@ -1913,6 +1915,7 @@
   function applyTheme() {
     const dark = themePref === 'dark' || (themePref === 'auto' && !!darkQuery && darkQuery.matches);
     T = Looks.tokens(look.id, dark);
+    if (!T.art) fetchArt(look.id);
     layers = null;                       // redrawn in the new theme on the next frame
     sprites.clear();
     idle = 0;
@@ -1923,6 +1926,10 @@
     // matches the top of the card, so the phone's status bar blends into the game
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', (getComputedStyle(root).getPropertyValue('--scene-top') || '').trim() || (dark ? '#23201c' : '#f8f1e7'));
+  }
+  // The theme's pictures come once, the first time it's shown. The board is painted again when they do.
+  function fetchArt(id) {
+    if (globalThis.SandArt) SandArt.load(id).then((ok) => { if (ok && look.id === id && !T.art) applyTheme(); });
   }
   function setThemePref(p) {
     themePref = p;
