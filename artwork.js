@@ -402,7 +402,7 @@
     hood: (g, x, y, w, h, side, T) => shelter(g, x, y, w, h, side, T, sweet(T, 'tunnel'), 0.06),
     siding(g, x, y, w, h, off, T, i) {
       const K = scaleOf(g), b = [x, y, w, h, 11], cy = y + h / 2 - 5;
-      iced(g, K, b, T, T.dark ? '#573b45' : ['#fdf0ec', '#f6effb', '#edf3fc'][i % 3], { from: 70 * i + 10 });
+      iced(g, K, b, T, T.dark ? '#573b45' : ['#fdf0ec', '#f6effb', '#edf3fc'][i % 3], { size: w * 1.6, from: w * 0.2 * (i % 3) });
       inside(g, K, b, `rgba(255,255,255,${T.dark ? 0.26 : 1})`, 1.8, 1, 1.3); inside(g, K, b, ink(T, T.dark ? 0.5 : 0.28), 3, -1.2, -1.8);
       stick(g, T, 'cane', x + 9, cy - 2.4, w - 18, 4.8);
     },
