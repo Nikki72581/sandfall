@@ -352,7 +352,7 @@
     const scale = wide ? Math.min(1, cssH / WIDE_H, cssW / WIDE_MIN_W) : Math.min(1, cssH / DESIGN_H, cssW / DESIGN_MIN_W);
     const W = cssW / scale, H = cssH / scale;
     L.W = W; L.H = H; L.dpr = dpr; L.scale = scale; L.wide = wide; L.yardEdge = 0;
-    if (wide) { layoutWide(W, H); finishLayout(); return; }
+    if (wide) { layoutWide(W, H - 6); finishLayout(); return; } // 6: the yard's border reaches past its edge
 
     // Picture gets up to ~38% of the height (less on very short screens, so the
     // carts stay tappable), limited by width.
