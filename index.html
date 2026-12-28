@@ -17,10 +17,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=31" />
-  <link rel="stylesheet" href="more-games.css?v=31" />
+  <link rel="stylesheet" href="style.css?v=32" />
+  <link rel="stylesheet" href="more-games.css?v=32" />
+  <link rel="stylesheet" href="menu.css?v=32" />
   <!-- Old address to new address, with the player's progress. Must run before anything reads the saves. -->
-  <script src="move-home.js?v=31"></script>
+  <script src="move-home.js?v=32"></script>
   <script>
     // Pick the theme, light or dark, and text size before the first paint so there's no flash.
     try {
@@ -68,7 +69,7 @@
       </span>
     </div>
 
-    <section class="stage" id="stage">
+    <section class="stage" id="stage" data-cut>
       <canvas id="game" tabindex="0" role="application" aria-label="Sandfall board. Arrow keys move between carts, Enter taps one, hold F to fast-forward."></canvas>
       <!-- Guided introduction: rests on the picture's sky, clear of the carts -->
       <aside class="guide coach" id="coach" aria-live="polite" hidden>
@@ -86,32 +87,34 @@
     <!-- Main menu: the title screen at launch, and the pause screen during play -->
     <section class="menu" id="menu" hidden>
       <div class="menu-pane" id="menuMain">
-        <img class="menu-logo" src="icons/icon.svg" alt="" />
-        <h2 class="menu-title">Sandfall</h2>
-        <p class="menu-tag" id="menuTag">A calm sand-sorting puzzle</p>
-        <div class="seg mode-picker" id="modePicker" role="group" aria-label="Game mode">
-          <button type="button" data-mode="journey" aria-pressed="true">Journey</button><button type="button" data-mode="daily" aria-pressed="false">Daily</button><button type="button" data-mode="practice" aria-pressed="false">Practice</button>
-        </div>
-        <p class="mode-description" id="modeDescription"></p>
-        <label class="practice-picker" id="practicePicker" hidden>Difficulty
-          <select id="practiceTier"><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option><option value="expert">Expert</option><option value="extreme">Extreme</option></select>
-        </label>
-        <div class="menu-buttons">
-          <button class="menu-btn primary" id="mContinue"><span id="mContinueLabel">Continue</span><small id="mContinueSub"></small></button>
-          <button class="menu-btn" id="mPlace" hidden>Back to your scene</button>
-          <button class="menu-btn" id="mToday" hidden>Go to today's scene</button>
-          <button class="menu-btn" id="mScenes">Scene gallery</button>
-          <button class="menu-btn" id="mStats">My progress</button>
-          <button class="menu-btn" id="mHelp">How to play</button>
-          <button class="menu-btn" id="mSettings">Settings</button>
-          <div class="menu-row">
-            <button class="menu-btn small" id="mGames">More games</button>
-            <!-- Shown only when the game can be installed and isn't already -->
-            <button class="menu-btn small" id="installBtn" hidden>Install app</button>
+        <button class="menu-btn menu-all" id="mGames">All games</button>
+        <div class="menu-hero" aria-hidden="true"></div>
+        <div class="menu-body">
+          <h2 class="menu-title">Sandfall</h2>
+          <p class="menu-tag" id="menuTag">A calm sand-sorting puzzle</p>
+          <div class="seg mode-picker" id="modePicker" role="group" aria-label="Game mode">
+            <button type="button" data-mode="journey" aria-pressed="true">Journey</button><button type="button" data-mode="daily" aria-pressed="false">Daily</button><button type="button" data-mode="practice" aria-pressed="false">Practice</button>
           </div>
-          <div class="menu-row menu-reset">
-            <button class="menu-btn quiet" id="mRestart">Restart scene</button>
-            <button class="menu-btn quiet" id="mNew">New game</button>
+          <p class="mode-description" id="modeDescription"></p>
+          <label class="practice-picker" id="practicePicker" hidden>Difficulty
+            <select id="practiceTier"><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option><option value="expert">Expert</option><option value="extreme">Extreme</option></select>
+          </label>
+          <div class="menu-buttons">
+            <button class="menu-btn primary" id="mContinue"><span id="mContinueLabel">Continue</span><small id="mContinueSub"></small></button>
+            <button class="menu-btn" id="mPlace" hidden>Back to your scene</button>
+            <button class="menu-btn" id="mToday" hidden>Go to today's scene</button>
+            <div class="menu-tiles four">
+              <button class="menu-btn" id="mScenes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="15.5" cy="9.5" r="1.5"/><path d="M4 16.5l5-5 5 5M12.5 15l2.5-2.5 5 4.5"/></svg><span>Gallery</span></button>
+              <button class="menu-btn" id="mStats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20v-8M12 20V4M19 20v-5"/></svg><span>Progress</span></button>
+              <button class="menu-btn" id="mHelp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2.9-1.2 1.8M12 16.6v.1"/></svg><span>How to play</span></button>
+              <button class="menu-btn" id="mSettings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>Settings</span></button>
+            </div>
+            <div class="menu-row menu-reset">
+              <button class="menu-btn quiet" id="mRestart">Restart scene</button>
+              <button class="menu-btn quiet" id="mNew">New game</button>
+              <!-- Shown only when the game can be installed and isn't already -->
+              <button class="menu-btn quiet" id="installBtn" hidden>Install app</button>
+            </div>
           </div>
         </div>
       </div>
@@ -227,7 +230,7 @@
 
       <!-- Links to the sibling games. Keep this list the same in all five games. -->
       <div class="menu-pane" id="menuGames" hidden>
-        <p class="menu-eyebrow">More games</p>
+        <p class="menu-eyebrow">All games</p>
         <div class="games">
           <a class="game-link" href="https://untangle.cozyhillgames.com/">
             <img src="icons/games/untangle.svg" alt="" />
@@ -292,13 +295,14 @@
     </div>
   </div>
 
-  <script src="shared.js?v=31"></script>
-  <script src="scenes.js?v=31"></script>
-  <script src="artwork.js?v=31"></script>
-  <script src="looks.js?v=31"></script>
-  <script src="runs.js?v=31"></script>
-  <script src="game.js?v=31"></script>
-  <script src="more-games.js?v=31"></script>
-  <script src="pwa.js?v=31"></script>
+  <script src="shared.js?v=32"></script>
+  <script src="scenes.js?v=32"></script>
+  <script src="artwork.js?v=32"></script>
+  <script src="looks.js?v=32"></script>
+  <script src="runs.js?v=32"></script>
+  <script src="game.js?v=32"></script>
+  <script src="menu.js?v=32"></script>
+  <script src="more-games.js?v=32"></script>
+  <script src="pwa.js?v=32"></script>
 </body>
 </html>
