@@ -1927,6 +1927,7 @@
     themeBtn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
     // matches the top of the card, so the phone's status bar blends into the game
     const meta = document.querySelector('meta[name="theme-color"]');
+    if (!menuEl.hidden && !$('menuHelp').hidden) drawHow(); // light or dark changed while it was open
     if (meta) meta.setAttribute('content', (getComputedStyle(root).getPropertyValue('--scene-top') || '').trim() || (dark ? '#23201c' : '#f8f1e7'));
   }
   // The theme's pictures come once, the first time it's shown. The board is painted again when they do.
@@ -2428,6 +2429,54 @@
     showPane('menuStats');
   }
 
+  // ---------- How to play ----------
+  // Its pictures: this theme's own carts, track and sidings, with the first scene's colors.
+  function drawHow() {
+    const { pal, values } = buildPicture(journeySpec(0)), hex = pal.colors.map(([, h]) => h), g = 46, off = (g - 6.5) / 2 - 0.5;
+    for (const canvas of $('menuHelp').querySelectorAll('canvas[data-how]')) {
+      const c = HowSign.on(canvas), kind = canvas.dataset.how;
+      const cart = (role, len, dir, x, y, size = g) => { c.save(); c.translate(x, y); Looks.drawCart(c, hex[role], len, dir, size, T, false); c.restore(); };
+      const track = (y) => { Looks.drawLane(c, 16, y, 268, g + 6, off, T); };
+      const hoods = (y) => { for (const [x, side] of [[13, 1], [263, -1]]) Looks.drawHood(c, x, y - (g + 18) / 2, 24, g + 18, side, T); };
+      if (kind === 'tap') {
+        const cell = 50, x0 = 50, y0 = 26, at = (i, j) => [x0 + (i + 0.5) * cell, y0 + (j + 0.5) * cell];
+        Looks.drawYard(c, 36, 14, 228, 222, T, { x: x0, y: y0, g: cell, cols: 4, rows: 4 }, 9);
+        cart(1, 2, 0, ...at(0, 2.5), cell); cart(2, 3, 1, ...at(2, 0), cell); cart(0, 2, 1, ...at(1.5, 2), cell);
+        HowSign.arrow(c, ...at(2.75, 2), 292, at(0, 2)[1]);
+        HowSign.touch(c, ...at(1.05, 2));
+      } else if (kind === 'fill') {
+        // sand pouring from the bottom of the picture
+        const role = Math.floor((values[(ROWS - 1) * COLS + 96] - 1) / SHADES);
+        Looks.drawFrame(c, 16, -60, 268, 206, FRAME_W, T);
+        c.save(); Looks.rr(c, 16 + FRAME_W, -60 + FRAME_W, 268 - 2 * FRAME_W, 206 - 2 * FRAME_W, 8); c.clip();
+        c.fillStyle = T.back[1]; c.fillRect(0, 0, 300, 250);
+        c.drawImage(drawGrains(2, values, grainColors(pal)), 16 + FRAME_W, 146 - FRAME_W - (268 - 2 * FRAME_W) * ROWS / COLS, 268 - 2 * FRAME_W, (268 - 2 * FRAME_W) * ROWS / COLS); c.restore();
+        track(196); cart(role, 3, 1, 158, 196);
+        const w = 3 * g - 6.5 - Looks.binInset(g) * 2, h = g - 6.5 - Looks.binInset(g) * 2, heap = heapPicture(hex[role], w, h);
+        c.drawImage(heap, 158 - w / 2, 196 - h / 2, w, h);
+        const rnd = mulberry32(4); c.fillStyle = hex[role];
+        for (let i = 0; i < 90; i++) c.fillRect(158 + (rnd() - 0.5) * 16, 145 + rnd() * 42, 3, 4 + rnd() * 4);
+        hoods(196);
+      } else {
+        track(66); cart(2, 2, 1, 210, 66); hoods(66);
+        Looks.drawSiding(c, 20, 148, 122, 78, off, T, 0); Looks.drawSiding(c, 158, 148, 122, 78, off, T, 1);
+        cart(1, 2, 1, 81, 187);
+        c.save(); c.globalAlpha = 0.35; cart(1, 2, 1, 81, 66); c.restore();
+        HowSign.arrow(c, 64, 92, 64, 150); HowSign.arrow(c, 100, 150, 100, 92);
+      }
+    }
+  }
+  function heapPicture(color, w, h) {
+    const made = newCanvas(w * 2, h * 2), c = made.getContext('2d'), rnd = mulberry32(11), tones = GRAIN_LIGHT.map((a) => mix(color, a));
+    c.scale(2, 2); c.translate(w / 2, h / 2); Looks.rr(c, -w / 2, -h / 2, w, h, 4.5); c.clip();
+    for (let y = -h / 2; y < h / 2; y += 1.4) for (let x = -w / 2; x < w / 2; x += 1.4) {
+      const ex = x / (w * 0.34), ey = y / (h * 0.56), r = ex * ex + ey * ey + (rnd() - 0.5) * 0.34;
+      if (r > 1) continue;
+      c.fillStyle = tones[clamp(Math.round(7 - (ex * 0.75 + ey) * 5.5 + (rnd() - 0.5) * 6), 0, GRAIN_TONES - 2)]; c.fillRect(x + rnd() - 0.8, y + rnd() - 0.8, 1.7, 1.7);
+    }
+    return made;
+  }
+
   // ---------- Scene gallery ----------
   // Thumbnails are drawn from each scene's seed on demand (and kept for the
   // session), so finished pictures cost no storage and always match the game.
@@ -2606,7 +2655,7 @@
   });
   on('mScenes', () => { buildSceneList(); showPane('menuScenes'); });
   on('mStats', showStats);
-  on('mHelp', () => showPane('menuHelp'));
+  on('mHelp', () => { showPane('menuHelp'); drawHow(); });
   on('mSettings', () => { refreshSettings(); showPane('menuSettings'); });
   on('mGames', () => showPane('menuGames'));
   on('guideStart', () => { closeMenu(); startTutorial(); });
