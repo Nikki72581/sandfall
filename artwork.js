@@ -14,6 +14,7 @@
   'use strict';
   const TAU = Math.PI * 2;
   const FILES = {
+    zen: { stone: 'zen/stone', basalt: 'zen/basalt', skin: 'zen/skin', rake: 'zen/rake', rings: 'zen/rings', pebbles: 'zen/pebbles', rock: 'zen/rock', bamboo: 'zen/bamboo', tunnel: 'zen/tunnel', lotus1: 'zen/lotus-1', lotus2: 'zen/lotus-2', lotus3: 'zen/lotus-3' },
     candy: { icing: 'candy/icing', twist: 'candy/twist', twistUp: 'candy/twist-up', cane: 'candy/cane', drops: 'candy/drops', tunnel: 'candy/tunnel', sweet1: 'candy/swirl-1', sweet2: 'candy/swirl-2', sweet3: 'candy/wrapped' },
     winter: { ice: 'winter/ice', frost: 'winter/frost', bank: 'winter/bank', bankUp: 'winter/bank-up', cap1: 'winter/cap-1', cap2: 'winter/cap-2', cap3: 'winter/cap-3', mound: 'winter/mound', tunnel: 'winter/tunnel', flake1: 'winter/flake-1', flake2: 'winter/flake-2', flake3: 'winter/flake-3' },
     cabin: { honey: 'cabin/honey', plank: 'cabin/plank', wood: 'cabin/walnut', grain: 'cabin/grain', roof: 'cabin/roof', leaf1: 'cabin/leaf-1', leaf2: 'cabin/leaf-2', leaf3: 'cabin/leaf-3' },
@@ -349,6 +350,15 @@
   // ---------- Candy Shop: pastel twists, sugared drops and icing ----------
   const sweet = (T, name) => evening(T, name, '#cdbfd8'), DROPS = 5;
   function drop(g, T, k, x, y, r) { const img = sweet(T, 'drops'), s = img.height, d = r * 1.09; g.save(); shadow(g, scaleOf(g), ink(T, 0.40), 2.4, 0.6, 1.8); g.drawImage(img, s * (k % DROPS), 0, s, s, x - d, y - d, d * 2, d * 2); g.restore(); }
+  /** Where you are after walking `d` clockwise round a rounded box, and which side that is: 0 top, 1 right, 2 bottom, 3 left. */
+  function round([X, Y, W, H, R], d) {
+    const sides = [W - 2 * R, H - 2 * R], turn = Math.PI * R / 2, walk = [[X + R, Y, 1, 0], [X + W, Y + R, 0, 1], [X + W - R, Y + H, -1, 0], [X, Y + H - R, 0, -1]];
+    for (let side = 0; side < 4; side++) {
+      const len = sides[side % 2], [sx, sy, dx, dy] = walk[side]; if (d < len) return [sx + dx * d, sy + dy * d, side, 0]; d -= len;
+      if (d < turn) { const a = d / R, ex = sx + dx * len, ey = sy + dy * len; return [ex + dx * R * Math.sin(a) - dy * R * (1 - Math.cos(a)), ey + dy * R * Math.sin(a) + dx * R * (1 - Math.cos(a)), side, a]; } d -= turn;
+    }
+    return [X + R, Y, 0, 0];
+  }
   /** A stick of twisted candy along x or down y, `thick` wide. */
   function stick(g, T, name, x, y, len, thick, up = false) {
     const K = scaleOf(g), img = sweet(T, name), L = thick * (up ? img.height / img.width : img.width / img.height), [w, h] = up ? [thick, len] : [len, thick];
@@ -381,11 +391,7 @@
       const sides = [W - 2 * R, H - 2 * R], turn = Math.PI * R / 2, total = 2 * (sides[0] + sides[1]) + 4 * turn, n = Math.round(total / (r * 2.02) / 6) * 6;
       const order = [0, 4, 1, 4, 2, 4];
       for (let i = 0; i < n; i++) {
-        let d = total * i / n, px, py, side = 0; const walk = [[X + R, Y, 1, 0], [X + W, Y + R, 0, 1], [X + W - R, Y + H, -1, 0], [X, Y + H - R, 0, -1]];
-        for (;; side++) {
-          const len = sides[side % 2], [sx, sy, dx, dy] = walk[side]; if (d < len) { px = sx + dx * d; py = sy + dy * d; break; } d -= len;
-          if (d < turn) { const a = d / R, ex = sx + dx * len, ey = sy + dy * len; px = ex + dx * R * Math.sin(a) - dy * R * (1 - Math.cos(a)); py = ey + dy * R * Math.sin(a) + dx * R * (1 - Math.cos(a)); break; } d -= turn;
-        }
+        const [px, py] = round([X, Y, W, H, R], total * i / n);
         drop(g, T, order[i % 6], px, py, r);
       }
     },
@@ -409,7 +415,69 @@
     wheels: ['#fff0f3', '#e9a3b8', '#a8607a'],
     blooms: ['sweet1', 'sweet2', 'sweet3'],
   };
-  const BOARD = { garden: GARDEN, classic: CLASSIC, cabin: CABIN, winter: WINTER, candy: CANDY };
+  // ---------- Zen Stone: raked sand, river stones, moss and bamboo ----------
+  const calm = (T, name) => evening(T, name, '#99948e');
+  const SLAB = (T) => (T.dark ? T.art.basalt : T.art.stone);
+  /** A bamboo cane lying along x. */
+  function cane(g, T, x, y, len, thick) {
+    const K = scaleOf(g), img = evening(T, 'bamboo', '#c9c6b4'), h = thick * 1.25, L = h * img.width / img.height;
+    g.save(); shadow(g, K, ink(T, 0.45), 2, 0.6, 1.8); g.fillStyle = '#8f9a50'; g.beginPath(); box(g, x, y - thick / 2, len, thick, 1.2); g.fill(); g.restore();
+    g.save(); g.beginPath(); g.rect(x, y - h, len, h * 2); g.clip(); for (let p = 0; p < len; p += L) g.drawImage(img, x + p, y - h / 2, L, h); g.restore();
+  }
+  const ZEN = {
+    frame(g, x, y, w, h, t, T) { // blocks of stone, their joints a little uneven
+      const K = scaleOf(g), b = [x, y, w, h, 12], hole = [x + t, y + t, w - 2 * t, h - 2 * t, 6], ring = () => { g.beginPath(); box(g, ...b); box(g, ...hole); };
+      g.save(); shadow(g, K, ink(T, 0.36), 7, 1.4, 4); ring(); g.fillStyle = T.dark ? '#54514c' : '#c9c2b5'; g.fill('evenodd'); g.restore();
+      g.save(); ring(); g.clip('evenodd'); tile(g, SLAB(T), x, y, w, h, 190, false, 30);
+      inside(g, K, b, ink(T, T.dark ? 0.7 : 0.46), 3, -1.3, -1.8); inside(g, K, b, `rgba(255,252,244,${T.dark ? 0.30 : 0.95})`, 2, 1.2, 1.4);
+      for (const [c, d] of [[ink(T, 0.5), -1.4], [`rgba(255,252,244,${T.dark ? 0.18 : 0.8})`, 1]]) { g.save(); shadow(g, K, c, 2.2, d, d * 1.2); g.fillStyle = '#888'; g.beginPath(); box(g, ...hole); g.fill(); g.restore(); }
+      const joint = (px, py, up) => { for (const [c, o] of [[ink(T, T.dark ? 0.75 : 0.5), 0], [`rgba(255,252,244,${T.dark ? 0.16 : 0.75})`, 1]]) wash(g, c, up ? px + o : px, up ? py : py + o, up ? 1 : t, up ? t : 1); };
+      for (const f of [0.24, 0.53, 0.79]) { joint(x + w * f, y, true); joint(x + w * (1 - f + 0.03), y + h - t, true); }
+      for (const f of [0.36, 0.69]) { joint(x, y + h * f, false); joint(x + w - t, y + h * (1 - f + 0.02), false); }
+      g.restore();
+    },
+    over() {},
+    yard(g, x, y, w, h, T, c, rnd) {
+      const K = scaleOf(g), b = [x, y, w, h, 13], A = T.art, S = Math.min(34, w * 0.095), rocks = [[x + w - S * 0.92, y + S * 0.88, S], [x + S * 0.86, y + h - S * 0.84, S * 0.92]];
+      const gr = g.createLinearGradient(x, y, x + w * 0.3, y + h); (T.dark ? ['#45413a', '#38342e'] : ['#ece1cd', '#dfd1ba']).forEach((v, i) => gr.addColorStop(i, v));
+      g.fillStyle = gr; g.beginPath(); box(g, ...b); g.fill();
+      const sand = document.createElement('canvas'), q = sand.getContext('2d'); sand.width = Math.ceil(w * K); sand.height = Math.ceil(h * K); q.scale(K, K); q.translate(-x, -y); // the raking, first on its own
+      const L = 336, M = L * A.rake.height / A.rake.width; for (let px = x; px < x + w; px += L) for (let py = y; py < y + h; py += M) q.drawImage(A.rake, px, py, L, M);
+      for (const [px, py, s] of rocks) q.drawImage(A.rings, px - s * 1.75, py - s * 1.75, s * 3.5, s * 3.5);
+      g.save(); g.beginPath(); box(g, ...b); g.clip(); g.globalCompositeOperation = 'hard-light'; g.globalAlpha = T.dark ? 0.55 : 0.62; g.drawImage(sand, x, y, w, h); g.restore();
+      inside(g, K, b, ink(T, 0.42), 9, 2, 5);
+      for (const [px, py, s] of rocks) { g.save(); shadow(g, K, ink(T, 0.5), 5, 1.6, 3.6); g.drawImage(calm(T, 'rock'), px - s / 2, py - s / 2, s, s); g.restore(); }
+      const path = [x + 1, y + 0.5, w - 2, h - 1, 11], total = 2 * (path[2] + path[3]) - 8 * 11 + Math.PI * 22, img = calm(T, 'pebbles'), cw = img.width / 6, rows = [img.height * 3 / 8, img.height * 5 / 8]; // river stones all round
+      const n = Math.round(total / 13.4);
+      for (let i = 0; i < n; i++) {
+        const [px, py, side, a] = round(path, total * (i + 0.5) / n), up = (side + (a > Math.PI / 4 ? 1 : 0)) % 2, k = (i * 5 + Math.floor(i / 6)) % 6, s = 0.94 + rnd() * 0.12, dw = 16.4 * s, dh = dw * rows[up] / cw;
+        g.save(); shadow(g, K, ink(T, 0.46), 2.6, 0.8, 2); g.translate(px, py); g.rotate((rnd() - 0.5) * 0.3 + (a > Math.PI / 4 ? a - Math.PI / 2 : a)); g.drawImage(img, k * cw, up ? rows[0] : 0, cw, rows[up], -dw / 2, -dh / 2, dw, dh); g.restore();
+      }
+    },
+    lane(g, x, y, w, h, off, T, rnd) {
+      const K = scaleOf(g), half = h / 2 - 1, n = Math.round((w - 12) / 13.2), step = (w - 12) / n;
+      const gr = g.createLinearGradient(0, y - half - 3, 0, y + half + 5); gr.addColorStop(0, ink(T, 0)); gr.addColorStop(0.25, ink(T, 0.12)); gr.addColorStop(0.8, ink(T, 0.12)); gr.addColorStop(1, ink(T, 0)); wash(g, gr, x + 6, y - half - 3, w - 12, half * 2 + 8);
+      for (let i = 0; i <= n; i++) { // stone sleepers
+        const b = [x + 6 + i * step - 3.4 + (rnd() - 0.5) * 0.6, y - half + rnd() * 1.2, 6.8, half * 2 - 1 - rnd() * 1.2, 2.4];
+        g.save(); shadow(g, K, ink(T, 0.42), 2.4, 0.8, 2); g.fillStyle = '#9d968a'; g.beginPath(); box(g, ...b); g.fill(); g.restore();
+        g.save(); g.beginPath(); box(g, ...b); g.clip(); tile(g, SLAB(T), ...b.slice(0, 4), 130, false, i * 41 % 130); wash(g, `rgba(${rnd() < 0.5 ? '255,250,238' : '50,40,28'},${0.06 + rnd() * 0.10})`, ...b.slice(0, 4)); g.restore();
+        inside(g, K, b, `rgba(255,252,244,${T.dark ? 0.28 : 0.8})`, 1, 0.7, 0.8); inside(g, K, b, ink(T, 0.45), 1.3, -0.7, -0.9);
+      }
+      for (const s of [-1, 1]) cane(g, T, x + 3, y + s * off, w - 6, 3.6);
+    },
+    hood: (g, x, y, w, h, side, T) => shelter(g, x, y, w, h, side, T, calm(T, 'tunnel'), 0.06),
+    siding(g, x, y, w, h, off, T, i) {
+      const K = scaleOf(g), b = [x, y, w, h, 11], cy = y + h / 2 - 5;
+      g.save(); shadow(g, K, ink(T, 0.34), 6, 1, 3.5); g.fillStyle = T.slab[1]; g.beginPath(); box(g, ...b); g.fill(); g.restore();
+      g.save(); g.beginPath(); box(g, ...b); g.clip(); tile(g, SLAB(T), x, y, w, h, 200, false, 60 * i + 10); if (!T.dark) wash(g, 'rgba(255,250,238,.34)', x, y, w, h); g.restore();
+      inside(g, K, b, `rgba(255,252,244,${T.dark ? 0.26 : 0.95})`, 1.8, 1, 1.3); inside(g, K, b, ink(T, T.dark ? 0.6 : 0.4), 2.8, -1.1, -1.7);
+      cane(g, T, x + 10, cy, w - 20, 4);
+    },
+    wheels: ['#9a917f', '#5f584b', '#2f2a22'],
+    skin: 'skin',
+    blooms: ['lotus1', 'lotus2', 'lotus3'],
+  };
+  const BOARD = { garden: GARDEN, classic: CLASSIC, cabin: CABIN, winter: WINTER, candy: CANDY, zen: ZEN };
 
   // ---------- Carts ----------
   /** The same cart as looks.js draws, glazed: `c` holds its colors, `arrow` draws its arrow. */
