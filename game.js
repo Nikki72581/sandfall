@@ -2508,7 +2508,6 @@
     for (const b of $('lookList').children) {
       mark(b, b.dataset.id === look.id);
       b.tabIndex = b.dataset.id === look.id ? 0 : -1;
-      Looks.drawPreview(b.querySelector('canvas'), b.dataset.id, T.dark);
     }
   }
   const choose = (id, fn) => $(id).addEventListener('click', (e) => {
@@ -2535,7 +2534,7 @@
     b.className = 'look-choice';
     b.dataset.id = l.id;
     b.setAttribute('role', 'radio');
-    b.innerHTML = `<span class="look-preview look-${l.id}" aria-hidden="true"><canvas width="390" height="198"></canvas></span><span class="look-label"><strong>${l.name}</strong><small>${l.description}</small></span>`;
+    b.innerHTML = `<span class="look-preview look-${l.id}" aria-hidden="true"></span><span class="look-label"><strong>${l.name}</strong><small>${l.description}</small></span>`;
     b.addEventListener('click', () => { setLook(l.id); refreshSettings(); });
     return b;
   }));

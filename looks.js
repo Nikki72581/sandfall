@@ -14,7 +14,6 @@
  *   drawCart          a cart from above
  *   drawPiece         one petal, leaf, sprinkle, snowflake... for particles
  *   drawBloom         what grows in the empty yard when a picture is finished
- *   drawPreview       the miniature in Settings
  */
 (() => {
   'use strict';
@@ -24,10 +23,10 @@
 
   const LOOKS = [
     { id: 'classic', name: 'Classic Paper', description: 'Brass rails on warm paper' },
-    { id: 'garden', name: 'Garden', description: 'A mown yard with a leafy hedge' },
+    { id: 'garden', name: 'Garden', description: 'A mown yard framed with ivy' },
     { id: 'candy', name: 'Candy Shop', description: 'Candy-cane rails on pink icing' },
     { id: 'cabin', name: 'Woodland Cabin', description: 'Plank yard and timber frame' },
-    { id: 'winter', name: 'Winter Frost', description: 'Icy rails across fresh snow' },
+    { id: 'winter', name: 'Winter Frost', description: 'Steel rails across clear ice' },
     { id: 'zen', name: 'Zen Stone', description: 'Raked gravel and bamboo rails' },
     { id: 'neon', name: 'Neon', description: 'Glowing rails in a dark yard' },
   ];
@@ -811,27 +810,8 @@
     g.restore();
   }
 
-  // ---------- Settings miniature ----------
-  // A corner of the board in this theme: framed sand, a stretch of rail, a cart.
-  function drawPreview(canvas, id, dark) {
-    const g = canvas.getContext('2d'), T = tokens(id, dark), k = canvas.width / 130;
-    g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, 130, 66);
-    const fx = 8, fy = 7, fw = 52, fh = 36, t = 5;
-    g.save(); g.translate(fx, fy); g.scale(0.5, 0.5); drawFrame(g, 0, 0, fw * 2, fh * 2, t * 2, T); g.restore();
-    g.save(); rr(g, fx + t, fy + t, fw - 2 * t, fh - 2 * t, 3); g.clip();
-    const px = fx + t, py = fy + t, pw = fw - 2 * t, ph = fh - 2 * t, C = globalThis.SandScenes.PALETTES[0].colors.map((c) => c[1]);
-    g.fillStyle = C[0]; g.fillRect(px, py, pw, ph);
-    g.fillStyle = C[4]; dot(g, px + pw * 0.72, py + ph * 0.3, 3.6);
-    const hill = (c, a, b, d) => { g.fillStyle = c; g.beginPath(); g.moveTo(px, py + ph * a); g.quadraticCurveTo(px + pw * 0.5, py + ph * b, px + pw, py + ph * d); g.lineTo(px + pw, py + ph); g.lineTo(px, py + ph); g.fill(); };
-    hill(C[1], 0.42, 0.2, 0.62); hill(C[5], 0.6, 0.85, 0.5); hill(C[2], 0.78, 0.6, 0.95);
-    g.restore();
-    g.save(); g.translate(67, 7); g.scale(0.5, 0.5); drawYard(g, 4, 4, 106, 66, T, { x: 8, y: 11, g: 48, cols: 2, rows: 1 }); g.restore();
-    g.save(); g.translate(95.5, 25); drawCart(g, C[5], 2, 1, 25, T); g.restore();
-    g.save(); g.translate(0, 55); g.scale(0.6, 0.6); drawLane(g, 8, 0, 201, 23, 7.5, T); g.restore();
-  }
-
   globalThis.SandLooks = {
     LOOKS, lookById, tokens, shadowOf, contrast, cartColors, PIECES,
-    rr, drawYard, drawFrame, drawOver, drawGold, drawGlass, drawLane, drawHood, drawSiding, drawCart, cartBox, binInset, drawPiece, drawBloom, drawPreview,
+    rr, drawYard, drawFrame, drawOver, drawGold, drawGlass, drawLane, drawHood, drawSiding, drawCart, cartBox, binInset, drawPiece, drawBloom,
   };
 })();

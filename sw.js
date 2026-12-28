@@ -11,15 +11,17 @@
  * a new page can never run with an old cached script. A new file must also be
  * added to CORE, or the game won't start offline.
  */
-const VERSION = 'v30';
+const VERSION = 'v31';
 const CACHE = `sandfall-${VERSION}`;
 const CORE = [
-  '/', '/index.html', '/move-home.js?v=30', '/style.css?v=30',
-  '/shared.js?v=30', '/scenes.js?v=30', '/artwork.js?v=30', '/looks.js?v=30', '/runs.js?v=30', '/game.js?v=30', '/more-games.js?v=30', '/more-games.css?v=30', '/pwa.js?v=30',
+  '/', '/index.html', '/move-home.js?v=31', '/style.css?v=31',
+  '/shared.js?v=31', '/scenes.js?v=31', '/artwork.js?v=31', '/looks.js?v=31', '/runs.js?v=31', '/game.js?v=31', '/more-games.js?v=31', '/more-games.css?v=31', '/pwa.js?v=31',
   '/fonts/ManropeVariable.ttf', '/manifest.webmanifest', '/favicon.svg',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/icon.svg',
   '/icons/games/untangle.svg', '/icons/games/pour.svg', '/icons/games/kindred.svg', '/icons/games/spheresweeper.svg',
   '/assets/classic/paper.webp', '/assets/classic/flower-1.webp', '/assets/classic/flower-2.webp', '/assets/classic/flower-3.webp',
+  '/assets/previews/classic-light.webp', '/assets/previews/classic-dark.webp', '/assets/previews/garden-light.webp', '/assets/previews/garden-dark.webp', '/assets/previews/candy-light.webp', '/assets/previews/candy-dark.webp', '/assets/previews/cabin-light.webp', '/assets/previews/cabin-dark.webp',
+  '/assets/previews/winter-light.webp', '/assets/previews/winter-dark.webp', '/assets/previews/zen-light.webp', '/assets/previews/zen-dark.webp', '/assets/previews/neon-light.webp', '/assets/previews/neon-dark.webp',
   '/assets/neon/metal.webp', '/assets/neon/tunnel.webp', '/assets/neon/star-1.webp', '/assets/neon/star-2.webp', '/assets/neon/star-3.webp',
   '/assets/zen/stone.webp', '/assets/zen/basalt.webp', '/assets/zen/skin.webp', '/assets/zen/rake.webp', '/assets/zen/rings.webp', '/assets/zen/pebbles.webp', '/assets/zen/rock.webp',
   '/assets/zen/bamboo.webp', '/assets/zen/tunnel.webp', '/assets/zen/lotus-1.webp', '/assets/zen/lotus-2.webp', '/assets/zen/lotus-3.webp', '/assets/zen/ripples.webp', '/assets/zen/bamboo-shadow.webp',
