@@ -92,7 +92,7 @@ How it works:
 - `pwa.js` registers the service worker and shows the install button (the browser's own prompt on Android and desktop, step-by-step instructions on iPhone, which has no install prompt).
 - `vercel.json` makes sure browsers always check for a new `sw.js` instead of caching an old one.
 - **When releasing a change:** `index.html` loads `style.css` and every script with a `?v=` number. Raise it (in `index.html`, and in the file list and `VERSION` in `sw.js`) whenever those files change, so installed copies never mix a new page with an old cached script. A new file also has to be added to that list, or the game won't start offline.
-- Icons are in `icons/` (`icon.svg` is the source; the PNGs are rendered from it).
+- Icons are in `icons/` (made by `docs/art/icons.py` in the cozy-hill-games repo).
 
 Service workers only run over https (or on localhost), so offline mode works on the Vercel site, not when opening `index.html` directly from disk.
 
