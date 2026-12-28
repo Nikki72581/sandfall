@@ -436,6 +436,8 @@
 
   function finishLayout() {
     stage.style.setProperty('--coach-right', L.wide ? `${Math.round((L.W - L.ground.x) * L.scale + 8)}px` : '12px');
+    // What the menu shows above its title: the picture and the track.
+    stage.dataset.focus = [L.frameX - 10, -6, L.frameW + 20, L.trackY + L.laneH / 2 + 24].map((v) => Math.round(v * L.scale)).join(' ');
     layoutSidings();
     sprites.clear();
     if (state.bloom.length) { const was = state.bloom; plantBloom(state.party || 'calm'); state.bloom.forEach((b, i) => { b.t = was[i].t; }); }
@@ -2370,20 +2372,20 @@
     const { mode } = state, pct = Math.floor((state.collected / state.total) * 100), playing = inProgress(), solved = mode === 'daily' && state.complete;
     const stale = mode === 'daily' && state.which !== today();
     const been = playing || (mode === 'journey' && (state.scene > 0 || store.get('sandfall.completed', []).length > 0)) || (mode === 'practice' && state.which > 1);
-    $('mContinueLabel').textContent = solved ? 'PLAY AGAIN' : menuMode === 'pause' && playing ? 'RESUME' : playing || (been && mode === 'journey') ? 'CONTINUE' : 'PLAY';
+    $('mContinueLabel').textContent = solved ? 'Play again' : menuMode === 'pause' && playing ? 'Resume' : playing || (been && mode === 'journey') ? 'Continue' : 'Play';
     const name = mode === 'journey' ? `Scene ${state.scene + 1} · ${state.title}` : mode === 'daily' ? `${state.title}` : `${TIERS[state.tier].name} ${state.which} · ${state.title}`;
     $('mContinueSub').textContent = solved ? `Solved · next scene at ${Kit.nextDailyTime()}` : `${name}${playing && pct > 0 ? ` · ${pct}%` : ''}`;
     $('mRestart').hidden = !playing;
     $('mNew').hidden = mode === 'daily' || !been;
     $('mToday').hidden = !stale;
     $('mPlace').hidden = !state.replay;
-    $('mPlace').textContent = `BACK TO SCENE ${journeyPlace() + 1}`;
+    $('mPlace').textContent = `Back to scene ${journeyPlace() + 1}`;
     for (const b of $('modePicker').children) mark(b, b.dataset.mode === mode);
     $('modeDescription').textContent = mode !== 'daily' ? MODE_NOTES[mode]
       : stale ? `${Kit.dayName(state.which)} · Yesterday's scene is still open. It counts for its own day.` : `${Kit.dayName(state.which)} · One scene a day, the same for everyone. The next one arrives at ${Kit.nextDailyTime()}.`;
     $('practicePicker').hidden = mode !== 'practice';
     $('practiceTier').value = state.tier;
-    $('menuTag').textContent = menuMode === 'pause' && playing ? 'PAUSED' : 'A CALM SAND-SORTING PUZZLE';
+    $('menuTag').textContent = menuMode === 'pause' && playing ? 'Paused' : 'A calm sand-sorting puzzle';
     $('guideStart').disabled = state.complete;
   }
   function askConfirm(title, text, yesLabel, action) {

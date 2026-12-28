@@ -11,11 +11,11 @@
  * a new page can never run with an old cached script. A new file must also be
  * added to CORE, or the game won't start offline.
  */
-const VERSION = 'v31';
+const VERSION = 'v32';
 const CACHE = `sandfall-${VERSION}`;
 const CORE = [
-  '/', '/index.html', '/move-home.js?v=31', '/style.css?v=31',
-  '/shared.js?v=31', '/scenes.js?v=31', '/artwork.js?v=31', '/looks.js?v=31', '/runs.js?v=31', '/game.js?v=31', '/more-games.js?v=31', '/more-games.css?v=31', '/pwa.js?v=31',
+  '/', '/index.html', '/move-home.js?v=32', '/style.css?v=32',
+  '/shared.js?v=32', '/scenes.js?v=32', '/artwork.js?v=32', '/looks.js?v=32', '/runs.js?v=32', '/game.js?v=32', '/menu.js?v=32', '/menu.css?v=32', '/more-games.js?v=32', '/more-games.css?v=32', '/pwa.js?v=32',
   '/fonts/ManropeVariable.ttf', '/manifest.webmanifest', '/favicon.svg',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/icon.svg',
   '/icons/games/untangle.svg', '/icons/games/pour.svg', '/icons/games/kindred.svg', '/icons/games/spheresweeper.svg',
