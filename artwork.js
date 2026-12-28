@@ -14,6 +14,7 @@
   'use strict';
   const TAU = Math.PI * 2;
   const FILES = {
+    neon: { metal: 'neon/metal', tunnel: 'neon/tunnel', star1: 'neon/star-1', star2: 'neon/star-2', star3: 'neon/star-3' },
     zen: { stone: 'zen/stone', basalt: 'zen/basalt', skin: 'zen/skin', rake: 'zen/rake', rings: 'zen/rings', pebbles: 'zen/pebbles', rock: 'zen/rock', bamboo: 'zen/bamboo', tunnel: 'zen/tunnel', lotus1: 'zen/lotus-1', lotus2: 'zen/lotus-2', lotus3: 'zen/lotus-3' },
     candy: { icing: 'candy/icing', twist: 'candy/twist', twistUp: 'candy/twist-up', cane: 'candy/cane', drops: 'candy/drops', tunnel: 'candy/tunnel', sweet1: 'candy/swirl-1', sweet2: 'candy/swirl-2', sweet3: 'candy/wrapped' },
     winter: { ice: 'winter/ice', frost: 'winter/frost', bank: 'winter/bank', bankUp: 'winter/bank-up', cap1: 'winter/cap-1', cap2: 'winter/cap-2', cap3: 'winter/cap-3', mound: 'winter/mound', tunnel: 'winter/tunnel', flake1: 'winter/flake-1', flake2: 'winter/flake-2', flake3: 'winter/flake-3' },
@@ -477,7 +478,74 @@
     skin: 'skin',
     blooms: ['lotus1', 'lotus2', 'lotus3'],
   };
-  const BOARD = { garden: GARDEN, classic: CLASSIC, cabin: CABIN, winter: WINTER, candy: CANDY, zen: ZEN };
+  // ---------- Neon: glass tubes in brushed metal ----------
+  const PINK = '#ff4fb8', CYAN = '#25d3f5', VIOLET = '#9a6bff';
+  const METAL = (T) => (T.dark ? ['#6d6690', '#3a3458', '#544d78'] : ['#d3cfe4', '#918ab0', '#b9b4d0']), GLASS = (T) => (T.dark ? ['#1b1535', '#110d24'] : ['#2c2350', '#1e173c']);
+  /** A lit glass tube along `path`, `w` thick, its light spilling on whatever is behind it. */
+  function light(g, K, path, color, w, spill = 1) {
+    const pale = { [PINK]: '#ffd9f0', [CYAN]: '#dcfaff', [VIOLET]: '#ebe0ff' }[color] || '#ffffff', draw = (c, width, a = 1) => { g.globalAlpha = a; g.strokeStyle = c; g.lineWidth = width; g.beginPath(); path(); g.stroke(); };
+    g.save(); g.lineCap = g.lineJoin = 'round';
+    g.save(); shadow(g, K, color, 15 * spill, 0, 0); draw(color, w * 1.5, 0.55); shadow(g, K, color, 6 * spill, 0, 0); draw(color, w * 1.2, 0.8); g.restore();
+    draw('rgba(255,255,255,.34)', w + 1.3); draw(color, w); draw(pale, w * 0.56); draw('#ffffff', w * 0.24, 0.95); g.restore();
+  }
+  /** Brushed metal in the shape that `path` makes, with bright bevelled edges. */
+  function brushed(g, K, b, T, { t = 0, lift = 3, from = 0 } = {}) {
+    const [x, y, w, h, r0] = b, hole = [x + t, y + t, w - 2 * t, h - 2 * t, Math.max(4, r0 - t * 0.6)], shape = () => { g.beginPath(); box(g, ...b); if (t) box(g, ...hole); };
+    const gr = g.createLinearGradient(x, y, x + w, y + h); [0, 1, 2, 1, 0, 1, 2].forEach((k, i) => gr.addColorStop(i / 6, METAL(T)[k]));
+    g.save(); shadow(g, K, ink(T, 0.42), lift * 2.2, lift * 0.3, lift); shape(); g.fillStyle = gr; g.fill('evenodd'); g.restore();
+    g.save(); shape(); g.clip('evenodd'); g.save(); g.globalCompositeOperation = 'multiply'; tile(g, T.art.metal, x, y, w, h, 170, false, from); g.restore();
+    inside(g, K, b, 'rgba(14,8,40,.62)', 2.4, -1, -1.4); inside(g, K, b, `rgba(255,255,255,${T.dark ? 0.5 : 0.95})`, 1.4, 1, 1.2);
+    if (t) for (const [c, d] of [['rgba(14,8,40,.7)', -1.2], [`rgba(255,255,255,${T.dark ? 0.3 : 0.75})`, 0.9]]) { g.save(); shadow(g, K, c, 1.8, d, d * 1.2); g.fillStyle = '#777'; g.beginPath(); box(g, ...hole); g.fill(); g.restore(); }
+    g.restore();
+  }
+  /** The little clips that hold a tube, standing across it. */
+  function clips(g, K, T, at, w) {
+    for (const [px, py, up] of at) { const [cw, ch] = up ? [w + 3.4, 3] : [3, w + 3.4], b = [px - cw / 2, py - ch / 2, cw, ch, 1.2], gr = g.createLinearGradient(b[0], b[1], b[0] + (up ? 0 : cw), b[1] + (up ? ch : 0)); METAL(T).slice(0, 2).forEach((c, i) => gr.addColorStop(i, c)); g.save(); shadow(g, K, 'rgba(8,4,26,.7)', 1.6, 0.4, 1); g.fillStyle = gr; g.beginPath(); box(g, ...b); g.fill(); g.restore(); inside(g, K, b, 'rgba(255,255,255,.7)', 0.8, 0.5, 0.6); }
+  }
+  /** Smoked glass, lit from its edge by the tube round it. */
+  function smoked(g, K, b, T, color, depth) {
+    const [x, y, w, h] = b, gr = g.createLinearGradient(x, y, x + w * 0.3, y + h); GLASS(T).forEach((c, i) => gr.addColorStop(i, c));
+    g.fillStyle = gr; g.beginPath(); box(g, ...b); g.fill(); inside(g, K, b, color, depth, 0, 0);
+  }
+  const NEON = {
+    frame(g, x, y, w, h, t, T) {
+      const K = scaleOf(g), m = t * 0.52; brushed(g, K, [x, y, w, h, 12], T, { t });
+      light(g, K, () => box(g, x + m, y + m, w - m * 2, h - m * 2, 8), PINK, 2.7, 0.9);
+      clips(g, K, T, [0.22, 0.5, 0.78].flatMap((f) => [[x + w * f, y + m, false], [x + w * f, y + h - m, false]]).concat([0.32, 0.68].flatMap((f) => [[x + m, y + h * f, true], [x + w - m, y + h * f, true]])), 2.7);
+    },
+    over() {},
+    yard(g, x, y, w, h, T, c) {
+      const K = scaleOf(g), b = [x + 4, y + 4, w - 8, h - 8, 11];
+      smoked(g, K, b, T, 'rgba(154,107,255,.62)', 30);
+      g.save(); g.beginPath(); box(g, ...b); g.clip(); // a faint grid, one square to a cell, and two soft reflections
+      g.strokeStyle = 'rgba(130,190,255,.13)'; g.lineWidth = 0.8; g.beginPath(); for (let px = c.x - c.g * 9; px < x + w; px += c.g) if (px > x) { g.moveTo(px, y); g.lineTo(px, y + h); } for (let py = c.y - c.g * 9; py < y + h; py += c.g) if (py > y) { g.moveTo(x, py); g.lineTo(x + w, py); } g.stroke();
+      for (const [f, k] of [[0.06, 0.13], [0.25, 0.04]]) { const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, 'rgba(225,215,255,.075)'); gr.addColorStop(0.7, 'rgba(225,215,255,0)'); g.fillStyle = gr; g.beginPath(); g.moveTo(x + w * (f + 0.22), y); g.lineTo(x + w * (f + 0.22 + k), y); g.lineTo(x + w * (f - 0.22 + k), y + h); g.lineTo(x + w * (f - 0.22), y + h); g.fill(); }
+      g.restore();
+      brushed(g, K, [x - 3, y - 3, w + 6, h + 6, 15], T, { t: 9, from: 40 });
+      const m = 1.6; light(g, K, () => box(g, x + m, y + m, w - m * 2, h - m * 2, 11.5), VIOLET, 2.7);
+      clips(g, K, T, [0.2, 0.5, 0.8].flatMap((f) => [[x + w * f, y + m, false], [x + w * f, y + h - m, false]]).concat([0.25, 0.5, 0.75].flatMap((f) => [[x + m, y + h * f, true], [x + w - m, y + h * f, true]])), 2.7);
+    },
+    lane(g, x, y, w, h, off, T) {
+      const K = scaleOf(g), half = h / 2 - 1, b = [x + 4, y - half, w - 8, half * 2, 6];
+      g.save(); shadow(g, K, ink(T, 0.4), 5, 0.8, 2.6); g.fillStyle = GLASS(T)[1]; g.beginPath(); box(g, ...b); g.fill(); g.restore(); smoked(g, K, b, T, 'rgba(37,211,245,.42)', 11);
+      const n = Math.round((w - 16) / 13.2), step = (w - 16) / n, gr = g.createLinearGradient(0, y - half, 0, y + half); ['#8f88b4', '#57507c', '#8f88b4'].forEach((c, i) => gr.addColorStop(i / 2, c));
+      for (let i = 0; i <= n; i++) { const s = [x + 8 + i * step - 1.8, y - half + 3, 3.6, half * 2 - 6, 1.6]; g.save(); shadow(g, K, 'rgba(6,3,20,.7)', 2, 0.5, 1.4); g.fillStyle = gr; g.beginPath(); box(g, ...s); g.fill(); g.restore(); inside(g, K, s, 'rgba(255,255,255,.45)', 0.8, 0.6, 0.6); }
+      for (const s of [-1, 1]) light(g, K, () => { g.moveTo(x + 5, y + s * off); g.lineTo(x + w - 5, y + s * off); }, CYAN, 2.3, 0.7);
+    },
+    hood(g, x, y, w, h, side, T) {
+      shelter(g, x, y, w, h, side, T, T.dark ? evening(T, 'tunnel', '#a9a2c8') : T.art.tunnel, 0);
+      const H = h + 3, W = H * T.art.tunnel.width / T.art.tunnel.height, px = side > 0 ? x - 1 + W * 0.816 : x + w + 1 - W * 0.816; light(g, scaleOf(g), () => { g.moveTo(px, y - 1.5 + H * 0.15); g.lineTo(px, y - 1.5 + H * 0.85); }, CYAN, 2.5, 0.8);
+    },
+    siding(g, x, y, w, h, off, T, i) {
+      const K = scaleOf(g), b = [x, y, w, h, 12], cy = y + h / 2 - 5;
+      smoked(g, K, [x + 2, y + 2, w - 4, h - 4, 10], T, 'rgba(154,107,255,.42)', 14); brushed(g, K, b, T, { t: 2.4, from: 50 * i });
+      light(g, K, () => { g.moveTo(x + 13, cy); g.lineTo(x + w - 13, cy); }, CYAN, 2.3, 0.7); clips(g, K, T, [[x + 12, cy, false], [x + w - 12, cy, false]], 2.6);
+    },
+    wheels: ['#d8d4ea', '#7d769e', '#2f2950'],
+    glow: true,
+    blooms: ['star1', 'star2', 'star3'],
+  };
+  const BOARD = { garden: GARDEN, classic: CLASSIC, cabin: CABIN, winter: WINTER, candy: CANDY, zen: ZEN, neon: NEON };
 
   // ---------- Carts ----------
   /** The same cart as looks.js draws, glazed: `c` holds its colors, `arrow` draws its arrow. */
@@ -487,6 +555,7 @@
       const bx = horiz ? x + w * f - wl / 2 : s ? x + w - 1.8 : x - wt + 1.8, by = horiz ? (s ? y + h - 1.4 : y - wt + 1.8) : y + h * f - wl / 2, ww = horiz ? wl : wt, wh = horiz ? wt : wl;
       g.save(); shadow(g, K, ink(T, 0.4), 2, 0.5, 1.5); const gr = g.createLinearGradient(bx, by, bx + ww, by + wh); BOARD[T.id].wheels.forEach((v, i) => gr.addColorStop(i / 2, v)); g.fillStyle = gr; g.beginPath(); box(g, bx, by, ww, wh, 2.2); g.fill(); g.restore();
     }
+    if (BOARD[T.id].glow) { g.save(); shadow(g, K, mix(hex, 0.28), 11, 0, 0); g.fillStyle = hex; g.beginPath(); box(g, x, y, w, h, r); g.fill(); g.restore(); }
     g.save(); shadow(g, K, ink(T, 0.46), 5, 1.4, 4); g.fillStyle = mix(hex, -0.42); g.beginPath(); box(g, x, y, w, h + 2, r); g.fill(); g.restore();
     const body = [x, y, w, h, r];
     const gr = g.createLinearGradient(x, y, x + w * 0.35, y + h); gr.addColorStop(0, mix(hex, 0.20)); gr.addColorStop(0.5, hex); gr.addColorStop(1, mix(hex, -0.12));
