@@ -312,10 +312,10 @@
 
   // The scene's name under the title, in a shorter form if the screen is narrow.
   function showSceneName() {
-    const el = $('sceneName'), name = state.title.toUpperCase();
-    const forms = state.mode === 'daily' ? [`DAILY · ${Kit.dayName(state.which, true).toUpperCase()}`]
-      : state.mode === 'practice' ? [`PRACTICE ${state.which} · ${TIERS[state.tier].name.toUpperCase()}`, `${TIERS[state.tier].name.toUpperCase()} ${state.which}`]
-      : [`SCENE ${state.scene + 1} · ${name}`, `${state.scene + 1} · ${name}`, `SCENE ${state.scene + 1}`];
+    const el = $('sceneName'), name = state.title;
+    const forms = state.mode === 'daily' ? [`Daily · ${Kit.dayName(state.which, true)}`]
+      : state.mode === 'practice' ? [`Practice ${state.which} · ${TIERS[state.tier].name}`, `${TIERS[state.tier].name} ${state.which}`]
+      : [`Scene ${state.scene + 1} · ${name}`, `${state.scene + 1} · ${name}`, `Scene ${state.scene + 1}`];
     for (const f of forms) { el.textContent = f; if (el.scrollWidth <= el.clientWidth) break; }
   }
   // The name, and the little gold frame that stays lit while the run is clean.
@@ -1401,12 +1401,12 @@
     const px = L.frameX + L.frameW / 2 - w / 2;
     roundRect(px, L.pillY - hh, w, hh * 2, hh);
     ctx.fillStyle = n >= TRACK_CAP ? T.pillFull : T.pill; ctx.fill();
-    ctx.strokeStyle = T.line; ctx.lineWidth = 1; ctx.stroke();
+    ctx.strokeStyle = T.pillLine || T.line; ctx.lineWidth = 1; ctx.stroke();
     for (let i = 0; i < TRACK_CAP; i++) {
       ctx.beginPath(); ctx.arc(px + 13 + i * dot, L.pillY, 2.7, 0, Math.PI * 2);
       ctx.fillStyle = i < n ? T.dotOn : T.dotOff; ctx.fill();
     }
-    ctx.fillStyle = T.pillText; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = n >= TRACK_CAP ? T.pillFullText : T.pillText; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillText(txt, px + 13 + TRACK_CAP * dot + 3, L.pillY + 1);
     // while fast-forwarding, a small double arrow beside the pill
     const ff = clamp((state.timeScale - 1) / (3 - 1), 0, 1);
@@ -1732,18 +1732,18 @@
   function showComplete() {
     const tier = state.party, daily = state.mode === 'daily', r = state.result;
     const count = `${state.total.toLocaleString('en-US')} grains in ${state.cartsFilled} carts.`;
-    $('doneEyebrow').textContent = daily ? 'DAILY · COMPLETE' : tier === 'calm' ? 'SCENE COMPLETE' : 'CLEAN RUN · SCENE COMPLETE';
+    $('doneEyebrow').textContent = daily ? 'Daily · Complete' : tier === 'calm' ? 'Scene complete' : 'Clean run · Scene complete';
     $('doneTitle').textContent = state.mode === 'practice' ? `${TIERS[state.tier].name} ${state.which}` : state.title;
     $('doneText').textContent = daily ? dailyDoneText(count) : `${count} ${Runs.runMessage(r, goldScenes().length > 0)}`;
     const stale = daily && state.which !== today();
-    $('nextBtn').textContent = daily ? (stale ? 'TODAY\'S SCENE' : 'BACK TO MENU') : state.mode === 'practice' ? 'NEXT' : state.replay ? `BACK TO SCENE ${journeyPlace() + 1}` : 'NEXT SCENE';
+    $('nextBtn').textContent = daily ? (stale ? 'Today\'s scene' : 'Back to menu') : state.mode === 'practice' ? 'Next' : state.replay ? `Back to scene ${journeyPlace() + 1}` : 'Next scene';
     $('doneCard').dataset.tier = tier;
     const row = $('doneBadges'), pips = Runs.STREAK_FOR_SIDING;
     row.hidden = !r || !r.clean;
     if (!row.hidden) {
       const { streak } = r.next, lit = r.earnedSiding ? pips : streak % pips;
-      row.innerHTML = `<span class="done-chip chip-gold">GOLD FRAME</span>${r.earnedSiding ? '<span class="done-chip chip-undo">+1 SIDING</span>' : ''}` +
-        `<span class="done-pips">${Array.from({ length: pips }, (_, i) => `<i class="${i < lit ? 'on' : ''}" style="--i:${i}"></i>`).join('')}<b>${streak > 1 ? `${streak} IN A ROW` : 'STREAK'}</b></span>`;
+      row.innerHTML = `<span class="done-chip chip-gold">Gold frame</span>${r.earnedSiding ? '<span class="done-chip chip-undo">+1 siding</span>' : ''}` +
+        `<span class="done-pips">${Array.from({ length: pips }, (_, i) => `<i class="${i < lit ? 'on' : ''}" style="--i:${i}"></i>`).join('')}<b>${streak > 1 ? `${streak} in a row` : 'Streak'}</b></span>`;
     }
     doneEl.hidden = false;
     $('nextBtn').focus({ preventScroll: true });
@@ -1923,6 +1923,9 @@
     idle = 0;
     root.dataset.theme = dark ? 'dark' : 'light';
     root.dataset.look = look.id;
+    // The little count under the track wears the same paper and words as the guide and cards (menu.css).
+    const paper = getComputedStyle(coachEl), own = (name) => paper.getPropertyValue(name).trim();
+    T = { ...T, pillFullText: T.pillText, pill: own('--frame') || T.pill, pillText: own('--ink') || T.pillText, pillLine: own('--line') || T.line, dotOn: own('--ch-action') || T.dotOn, dotOff: own('--line') || T.dotOff };
     themeBtn.classList.toggle('is-dark', dark);
     themeBtn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
     // matches the top of the card, so the phone's status bar blends into the game
@@ -2072,7 +2075,7 @@
     $('coachStep').textContent = `${tut.step + 1} · ${st.title}`;
     $('coachText').textContent = st.text + (st.last && !state.symbols ? ' If some colors look alike, turn on Color symbols in Settings.' : '');
     $('coachNext').hidden = !st.next;
-    $('coachNext').textContent = st.last ? 'PLAY' : 'NEXT';
+    $('coachNext').textContent = st.last ? 'Play' : 'Next';
     $('coachSkip').hidden = !!st.last;
     coachEl.hidden = false;
   }

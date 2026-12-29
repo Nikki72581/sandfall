@@ -11,11 +11,11 @@
  * a new page can never run with an old cached script. A new file must also be
  * added to CORE, or the game won't start offline.
  */
-const VERSION = 'v34';
+const VERSION = 'v35';
 const CACHE = `sandfall-${VERSION}`;
 const CORE = [
-  '/', '/index.html', '/move-home.js?v=34', '/style.css?v=34',
-  '/shared.js?v=34', '/scenes.js?v=34', '/artwork.js?v=34', '/looks.js?v=34', '/runs.js?v=34', '/game.js?v=34', '/menu.js?v=34', '/menu.css?v=34', '/more-games.js?v=34', '/more-games.css?v=34', '/pwa.js?v=34',
+  '/', '/index.html', '/move-home.js?v=35', '/style.css?v=35',
+  '/shared.js?v=35', '/scenes.js?v=35', '/artwork.js?v=35', '/looks.js?v=35', '/runs.js?v=35', '/game.js?v=35', '/menu.js?v=35', '/menu.css?v=35', '/more-games.js?v=35', '/more-games.css?v=35', '/pwa.js?v=35',
   '/fonts/ManropeVariable.ttf', '/manifest.webmanifest', '/favicon.svg',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/icon-round-512.png', '/icons/icon.webp', '/icons/favicon.png', '/icons/games/cozy-hill.webp',
   '/icons/games/untangle.webp', '/icons/games/pour.webp', '/icons/games/kindred.webp', '/icons/games/spheresweeper.webp',
