@@ -50,7 +50,7 @@ To retune a theme, start with `TOKENS` in `looks.js`. The page's scenery is at t
 
 **Sound:** the sand hisses as it pours, a cart rumbles softly as it rolls out of the tunnel onto the track, and a bell rings when one fills. Taps make no sound. Settings → Ambience adds a soft background pad and breeze (on by default). The mute button silences everything, and nothing plays until you've tapped something. All of it is synthesized with Web Audio, so there are no sound files.
 
-**Fast forward:** press and hold any empty spot on the board to run the game at 3x speed; let go to ease back to normal.
+**Speed:** play runs at `PLAY_SPEED` times the game's own clock, so carts, sand and timing keep their balance. Press and hold any empty spot on the board to go three times faster; let go to ease back. With five or fewer carts left there is nothing to plan, so they race home at hyper speed by themselves, wherever they are, faster still if it drags on (more gently with Reduce Motion).
 
 **Haptics and effects:** Settings → Haptic feedback adds a light buzz (Android) or tick (iPhone, iOS 18 or later) as you play; it is on unless you turn it off. Ambient effects turns the drifting and falling pieces on or off. If the device asks for Reduce Motion, all decoration is off and the finished picture simply fades in.
 
@@ -113,6 +113,8 @@ Open `index.html` in a browser, or run `npx serve .` (or `python3 -m http.server
 | `TRACK_CAP` | How many carts fit on the track |
 | `LAP_SECONDS` | How long a cart takes to cross the track (higher is calmer) |
 | `PULL_RATE` | How fast sand pours into a passing cart |
+| `PLAY_SPEED` | How fast the whole game runs in play. Changing it doesn't change how hard a scene is |
+| `LAST_CARTS`, `HYPER` | From how few carts the ending speeds up, and how much |
 | `CART_TARGETS` | Small and large cart capacities (scaled per scene by the difficulty curve) |
 | `RAMP_SCENES` | How many scenes the difficulty curve takes to reach full strength |
 | `REBUILD_SECONDS` | How long the end-of-scene picture rebuild takes |

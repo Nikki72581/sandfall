@@ -11,11 +11,11 @@
  * a new page can never run with an old cached script. A new file must also be
  * added to CORE, or the game won't start offline.
  */
-const VERSION = 'v37';
+const VERSION = 'v38';
 const CACHE = `sandfall-${VERSION}`;
 const CORE = [
-  '/', '/index.html', '/move-home.js?v=36', '/web-limit.js?v=36', '/web-limit.css?v=36', '/badges/app-store.svg', '/badges/google-play.png', '/style.css?v=36',
-  '/shared.js?v=36', '/scenes.js?v=36', '/artwork.js?v=36', '/looks.js?v=36', '/runs.js?v=36', '/game.js?v=36', '/menu.js?v=36', '/menu.css?v=36', '/more-games.js?v=36', '/more-games.css?v=36', '/pwa.js?v=36',
+  '/', '/index.html', '/move-home.js?v=38', '/web-limit.js?v=38', '/web-limit.css?v=38', '/badges/app-store.svg', '/badges/google-play.png', '/style.css?v=38',
+  '/shared.js?v=38', '/scenes.js?v=38', '/artwork.js?v=38', '/looks.js?v=38', '/runs.js?v=38', '/game.js?v=38', '/menu.js?v=38', '/menu.css?v=38', '/more-games.js?v=38', '/more-games.css?v=38', '/pwa.js?v=38',
   '/fonts/ManropeVariable.ttf', '/manifest.webmanifest', '/favicon.svg',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/icon-round-512.png', '/icons/icon.webp', '/icons/favicon.png', '/icons/games/cozy-hill.webp',
   '/icons/games/untangle.webp', '/icons/games/pour.webp', '/icons/games/kindred.webp', '/icons/games/spheresweeper.webp',

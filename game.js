@@ -25,6 +25,10 @@
   const PULL_RATE = 380;               // grains/sec through a cart's gate
   const FALL_RATE = 110;               // grain steps/sec (how fast sand falls)
   const SLIDE_CHANCE = 0.72;           // how readily grains slide off a slope
+  const PLAY_SPEED = 1.5;              // how fast the game's clock runs in play; everything above is before this
+  const FAST_FORWARD = 3;              // times that, while an empty spot is held
+  const LAST_CARTS = 5;                // with this few left there's nothing to plan, so they race home
+  const HYPER = 10, HYPER_CALM = 4;    // times the play speed; the second is for Reduce Motion
   const GATE = 3;                      // gate half-width under a cart, in grains
   const GRAVITY = 1500;                // px/s² for the falling stream
   const START_SIDINGS = 3, MAX_SIDINGS = 6;
@@ -514,9 +518,10 @@
   function dropPress() { press = null; state.pressed = null; }
 
   // Press and hold an empty spot to fast-forward; let go to ease back.
-  const FAST_FORWARD = 3;
-  // With the yard and sidings empty there's nothing left to decide, so the last carts hurry by themselves.
-  const windingDown = () => !state.complete && tut.step < 0 && !state.carts.some((c) => ['yard', 'bump', 'siding', 'toSiding', 'toYard'].includes(c.state));
+  // The last few carts all fit on the track, so nothing can jam: they race, wherever they are.
+  // Also when the yard and sidings are empty, whatever the count.
+  const windingDown = () => !state.complete && tut.step < 0 && (state.carts.filter((c) => !c.done).length <= LAST_CARTS
+    || !state.carts.some((c) => ['yard', 'bump', 'siding', 'toSiding', 'toYard'].includes(c.state)));
   let holdId = null;
   function endHold(e) {
     if (holdId === null || (e && e.pointerId !== undefined && e.pointerId !== holdId)) return;
@@ -698,8 +703,8 @@
     return moved;
   }
 
-  function settle(dt) {
-    if (!state.dirty) { state.stepAcc = 0; if (glinting) renderGrid(); return; }
+  function settle(dt, show) {
+    if (!state.dirty) { state.stepAcc = 0; if (glinting && show) renderGrid(); return; }
     state.stepAcc += FALL_RATE * dt;
     let moved = false, n = 0;
     while (state.stepAcc >= 1) {
@@ -708,12 +713,24 @@
       if (++n > 60) { state.stepAcc = 0; break; }
     }
     if (n && !moved) state.dirty = false;
-    renderGrid();
+    if (show) renderGrid();
   }
 
-  function step(dt) {
+  // At high speed a frame is several short steps, so grains and carts never skip past each other.
+  const LONGEST_STEP = 0.05;
+  function advance(dt) {
+    const n = Math.max(1, Math.ceil(dt / LONGEST_STEP - 1e-6));
+    for (let i = 1; i <= n; i++) {
+      const last = i === n || state.collected + state.particles.length >= state.total;
+      step(dt / n, last);
+      if (state.complete) return; // the celebration starts on a frame of its own
+    }
+  }
+
+  // show: draw the sand as it now lies. Only the last step of a frame needs to.
+  function step(dt, show = true) {
     state.time += dt;
-    settle(dt);
+    settle(dt, show);
 
     const speed = L.trackLen / LAP_SECONDS;
     state.ringPhase += speed * dt;
@@ -1416,7 +1433,7 @@
     ctx.fillStyle = n >= TRACK_CAP ? T.pillFullText : T.pillText; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillText(txt, px + 13 + TRACK_CAP * dot + 3, L.pillY + 1);
     // while fast-forwarding, a small double arrow beside the pill
-    const ff = clamp((state.timeScale - 1) / (3 - 1), 0, 1);
+    const ff = clamp((state.timeScale - PLAY_SPEED) / (FAST_FORWARD * PLAY_SPEED - PLAY_SPEED), 0, 1);
     if (ff > 0.05) {
       ctx.save();
       ctx.globalAlpha = ff;
@@ -2724,20 +2741,26 @@
     layout();
   }
 
-  let last = performance.now();
+  let last = performance.now(), raced = 0; // seconds of hyper speed so far
   function frame(now) {
     if (!state.paused) watchSpeed(now - last);
-    const real = Math.min(0.05, (now - last) / 1000);
+    const real = Math.min(raced ? 0.1 : 0.05, (now - last) / 1000);
     last = now;
-    state.timeScale += ((windingDown() ? FAST_FORWARD : state.fastTarget) - state.timeScale) * Math.min(1, real * 6); // smooth ramp
+    // Smooth ramps up and down; the celebration and the guide run at their own, slower pace.
+    // An ending that drags on, with a cart circling for the last grains, keeps getting faster.
+    const racing = windingDown();
+    raced = racing ? raced + real : 0;
+    const target = racing ? (calm() ? HYPER_CALM : HYPER) * (1 + clamp((raced - 2) / 3, 0, 1.5)) : state.fastTarget;
+    const pace = state.complete || tut.step >= 0 ? 1 : PLAY_SPEED;
+    state.timeScale += (target * pace - state.timeScale) * Math.min(1, real * (state.complete ? 16 : 6));
     const dt = real * api.speed * state.timeScale;
     if (state.paused) updateAudio(0, real); // let the pouring sound fade out
-    else { step(dt); updateTutorial(real); idle = 0; }
+    else { advance(dt); updateTutorial(real); idle = 0; }
     // behind the menu nothing moves, so a few frames a second are plenty
     if (idle++ % 10 === 0) draw();
     requestAnimationFrame(frame);
   }
-  const api = { state, tut, hint, findHint, startTutorial, layout: L, thumb: sceneThumb, title: sceneTitle, startScene, startRun, loadMode, saveNow, step, draw, difficulty,
+  const api = { state, tut, hint, findHint, startTutorial, layout: L, thumb: sceneThumb, title: sceneTitle, startScene, startRun, loadMode, saveNow, step, advance, windingDown, draw, difficulty,
     speed: 1, tapYard, tapTrack, tapSiding, trackCount, openMenu, closeMenu, setLook, setThemePref };
   window.sandfall = api;
   requestAnimationFrame(frame);
