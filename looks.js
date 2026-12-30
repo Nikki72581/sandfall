@@ -679,7 +679,7 @@
     drawArrow(g, hex, { horiz, w, h }, dir, size, T, c, symbolRoom);
   }
   // Which way a cart rolls, drawn in its bin.
-  function drawArrow(g, hex, { horiz, w, h }, dir, size, T, c, symbolRoom) {
+  function drawArrow(g, hex, { horiz, w, h }, dir, size, T, c, symbolRoom, halo) {
     const neon = T.id === 'neon', inset = binInset(size), bw = w - inset * 2, bh = h - inset * 2;
     const [dx, dy] = DIRS[dir], reach = (horiz ? w : h) * 0.5 - inset - 4.2, hs = Math.min(8, size * 0.21);
     const tail = symbolRoom ? reach - Math.min((horiz ? bh : bw) * 0.36, 6.5) * 2.6 - 2 : reach - 1;
@@ -691,9 +691,17 @@
       g.lineWidth = 1.5; g.fill(); g.stroke();
     };
     g.save();
-    if (neon) { g.shadowColor = shift(hex, 0.45); g.shadowBlur = 7; }
+    if (halo) { g.shadowColor = halo; g.shadowBlur = size * 0.16; }
+    else if (neon) { g.shadowColor = shift(hex, 0.45); g.shadowBlur = 7; }
     else { g.save(); g.translate(0, 0.9); g.strokeStyle = g.fillStyle = 'rgba(255,255,255,0.55)'; arrow(); g.restore(); }
     g.strokeStyle = g.fillStyle = c.arrow; arrow();
+    g.restore();
+  }
+  // The same arrow lying on top of the sand, for a cart that's back in the yard partly full.
+  function drawSandArrow(g, hex, len, dir, size, T, symbolRoom = false) {
+    const b = cartBox(len, dir, size), ink = readable(hex, hex, 4.5, 0.3), halo = lum(ink) < lum(hex) ? 'rgba(255,255,255,0.8)' : 'rgba(20,14,10,0.65)';
+    g.save(); g.shadowColor = halo; g.shadowBlur = size * 0.16;
+    for (let k = 0; k < 2; k++) drawArrow(g, hex, b, dir, size, { id: 'neon' }, { arrow: ink }, symbolRoom, halo);
     g.restore();
   }
   // HULL dresses the cart's rim (clipped to it); CART_TOP sits on top of it.
@@ -812,6 +820,6 @@
 
   globalThis.SandLooks = {
     LOOKS, lookById, tokens, shadowOf, contrast, cartColors, PIECES,
-    rr, drawYard, drawFrame, drawOver, drawGold, drawGlass, drawLane, drawHood, drawSiding, drawCart, cartBox, binInset, drawPiece, drawBloom,
+    rr, drawYard, drawFrame, drawOver, drawGold, drawGlass, drawLane, drawHood, drawSiding, drawCart, drawSandArrow, cartBox, binInset, drawPiece, drawBloom,
   };
 })();
