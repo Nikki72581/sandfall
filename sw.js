@@ -11,11 +11,11 @@
  * a new page can never run with an old cached script. A new file must also be
  * added to CORE, or the game won't start offline.
  */
-const VERSION = 'v35';
+const VERSION = 'v36';
 const CACHE = `sandfall-${VERSION}`;
 const CORE = [
-  '/', '/index.html', '/move-home.js?v=35', '/style.css?v=35',
-  '/shared.js?v=35', '/scenes.js?v=35', '/artwork.js?v=35', '/looks.js?v=35', '/runs.js?v=35', '/game.js?v=35', '/menu.js?v=35', '/menu.css?v=35', '/more-games.js?v=35', '/more-games.css?v=35', '/pwa.js?v=35',
+  '/', '/index.html', '/move-home.js?v=36', '/web-limit.js?v=36', '/web-limit.css?v=36', '/badges/app-store.svg', '/badges/google-play.png', '/style.css?v=36',
+  '/shared.js?v=36', '/scenes.js?v=36', '/artwork.js?v=36', '/looks.js?v=36', '/runs.js?v=36', '/game.js?v=36', '/menu.js?v=36', '/menu.css?v=36', '/more-games.js?v=36', '/more-games.css?v=36', '/pwa.js?v=36',
   '/fonts/ManropeVariable.ttf', '/manifest.webmanifest', '/favicon.svg',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/icon-round-512.png', '/icons/icon.webp', '/icons/favicon.png', '/icons/games/cozy-hill.webp',
   '/icons/games/untangle.webp', '/icons/games/pour.webp', '/icons/games/kindred.webp', '/icons/games/spheresweeper.webp',
@@ -53,6 +53,7 @@ self.addEventListener('fetch', (event) => {
   const sameOrigin = url.origin === self.location.origin;
   const isFont = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
   if (!sameOrigin && !isFont) return;
+  if (sameOrigin && url.pathname === '/app-region.json') return; // where the player is now (web-limit.js): never an old answer
 
   // The page: network first, fall back to the cached copy when offline.
   if (req.mode === 'navigate') {
