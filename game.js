@@ -385,8 +385,8 @@
       L.ringLen = Math.max(L.ringVisible * 1.25, TRACK_CAP * (3 * gt + 12));
       L.laneH = gt + 6;
       L.trackY = L.frameY + L.frameH + 17 + L.laneH / 2; // centre line of the lane (room for the symbol key above)
-      L.pillY = L.trackY + L.laneH / 2 + 26;
-      return L.pillY + 15;                            // top of the yard
+      L.pillY = L.trackY + L.laneH / 2 + pillDrop();
+      return L.pillY + Math.max(15, labelSize(14) * 0.72 + 3);                            // top of the yard
     };
     const yardCell = (yardTop) =>
       Math.max(18, Math.floor(Math.min((L.frameW - 22) / state.yardW, (yardBottom - yardTop - 22) / state.yardH, 52)));
@@ -429,7 +429,7 @@
     L.ringVisible = L.trackLen + 2 * L.xOff;
     L.ringLen = Math.max(L.ringVisible * 1.25, TRACK_CAP * (3 * g + 12));
     L.trackY = L.frameY + L.frameH + 17 + L.laneH / 2;
-    L.pillY = L.trackY + L.laneH / 2 + 26;
+    L.pillY = L.trackY + L.laneH / 2 + pillDrop();
     L.sidingY = H - L.sidingH - 2;
     L.ground = { x: L.frameX + L.frameW + gap, y: 4, w: yardW, h: H - 6 };
     L.yardW = g * state.yardW; L.yardH = g * state.yardH;
@@ -1237,6 +1237,10 @@
     const { w, h } = Looks.cartBox(len, dir, L.g);
     return sprite(`cart${role}${len}${dir}${state.symbols}`, [w / 2 + 16, h / 2 + 16], (g) => Looks.drawCart(g, state.hex[role], len, dir, L.g, T, state.symbols));
   }
+  const arrowSprite = (role, len, dir) => {
+    const { w, h } = Looks.cartBox(len, dir, L.g);
+    return sprite(`arrow${role}${len}${dir}${state.symbols}`, [w / 2, h / 2], (g) => Looks.drawSandArrow(g, state.hex[role], len, dir, L.g, T, state.symbols));
+  };
   // The sand in a cart's bin, grain by grain: a mound that spreads from the
   // middle until it fills the corners, lit from the top left like the picture.
   const HEAP_STEPS = 16;
@@ -1408,6 +1412,9 @@
   // Labels on the board grow on small screens, where the board itself shrinks.
   const labelSize = (px) => Math.round(px * Math.max(largeText ? 1.2 : 1, Math.min(1.35, 11 / (px * L.scale))) * 10) / 10;
 
+  // How far the pill sits below the lane: clear of the carts' percentages, which grow on small screens and with Large text.
+  const pillDrop = () => Math.max(26, 10 + labelSize(13) * 0.38 + labelSize(14) * 0.72);
+
   // How many carts are on the track: one dot per slot.
   function drawPill() {
     const n = state.complete ? 0 : trackCount();
@@ -1505,7 +1512,8 @@
   }
 
   // A cart from above: its ready-made drawing, the sand heaping up in its bin
-  // (which buries the arrow as it fills), then its symbol or a checkmark.
+  // (which buries the arrow as it fills, except in the yard), then its symbol or a checkmark.
+  const IN_YARD = ['yard', 'bump', 'exiting'];
   function drawTopCart(c, cx, cy, lifted = false, scale = 1, dir = c.dir) {
     const g = L.g, s = cartSprite(c.role, c.len, dir);
     const { horiz, w, h } = Looks.cartBox(c.len, dir, g);
@@ -1519,6 +1527,7 @@
     const f = Math.min(1, c.filled / c.cap);
     if (f > 0) {
       put(heapSprite(c.role, bw, bh, f));
+      if (IN_YARD.includes(c.state)) put(arrowSprite(c.role, c.len, dir)); // back in the yard, it still has to say where it rolls
     }
     if (state.symbols) {
       const [dx, dy] = DIRS[dir], symR = Math.min((horiz ? bh : bw) * 0.36, 6.5), back = (horiz ? w : h) * 0.5 - inset - 4 - symR * 1.1;
