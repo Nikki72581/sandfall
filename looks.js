@@ -699,6 +699,16 @@
   }
   // The same arrow lying on top of the sand, for a cart that's back in the yard partly full.
   function drawSandArrow(g, hex, len, dir, size, T, symbolRoom = false) {
+    if (T.id === 'neon') { // the lit arrow, in a dark groove through the sand
+      const b = cartBox(len, dir, size), c = cartColors(hex, T), groove = 'rgba(8,6,20,0.5)';
+      g.save(); rr(g, -b.w / 2 + binInset(size), -b.h / 2 + binInset(size), b.w - binInset(size) * 2, b.h - binInset(size) * 2, 4.5); g.clip();
+      const lw = b.horiz ? b.w - binInset(size) * 2 - 5 : size * 0.27, lh = b.horiz ? size * 0.27 : b.h - binInset(size) * 2 - 5;
+      g.shadowColor = groove; g.shadowBlur = size * 0.08; g.fillStyle = 'rgba(8,6,20,0.6)';
+      rr(g, -lw / 2, -lh / 2, lw, lh, size * 0.135); g.fill();
+      g.restore();
+      drawArrow(g, hex, b, dir, size, T, c, symbolRoom);
+      return;
+    }
     const b = cartBox(len, dir, size), ink = readable(hex, hex, 4.5, 0.3), halo = lum(ink) < lum(hex) ? 'rgba(255,255,255,0.8)' : 'rgba(20,14,10,0.65)';
     g.save(); g.shadowColor = halo; g.shadowBlur = size * 0.16;
     for (let k = 0; k < 2; k++) drawArrow(g, hex, b, dir, size, { id: 'neon' }, { arrow: ink }, symbolRoom, halo);
