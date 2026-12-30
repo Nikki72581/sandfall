@@ -11,7 +11,7 @@
  * a new page can never run with an old cached script. A new file must also be
  * added to CORE, or the game won't start offline.
  */
-const VERSION = 'v36';
+const VERSION = 'v38';
 const CACHE = `sandfall-${VERSION}`;
 const CORE = [
   '/', '/index.html', '/move-home.js?v=36', '/web-limit.js?v=36', '/web-limit.css?v=36', '/badges/app-store.svg', '/badges/google-play.png', '/style.css?v=36',

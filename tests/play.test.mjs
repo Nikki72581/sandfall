@@ -156,3 +156,29 @@ test('a finger that lands between carts can bump one without ending a clean run'
   assert.ok(blocked(false));
   assert.equal(api.state.clean, false);
 });
+
+test('with five carts left the ending races, even while one is still waiting in the yard', () => {
+  const { api } = game({ 'sandfall.tutorialDone': true });
+  api.startRun('practice', 1, false, 'easy');
+  const { state } = api;
+  assert.equal(api.windingDown(), false);
+  state.carts.slice(5).forEach((c) => { c.done = true; });
+  assert.ok(state.carts.slice(0, 5).every((c) => c.state === 'yard'));
+  assert.equal(api.windingDown(), true);
+  state.complete = true;
+  assert.equal(api.windingDown(), false);
+});
+
+test('a board can be finished at hyper speed, with no sand lost', () => {
+  const { api } = game({ 'sandfall.tutorialDone': true });
+  api.startRun('practice', 2, false, 'easy');
+  const { state } = api;
+  for (let t = 0; t < 1500 && !state.complete; t += 0.25) {
+    api.advance(0.25);
+    const { cart, kind } = api.findHint();
+    if (cart) ({ yard: api.tapYard, track: api.tapTrack, siding: api.tapSiding })[kind](cart);
+  }
+  assert.ok(state.complete);
+  assert.equal(state.collected, state.total);
+  assert.ok(state.carts.every((c) => c.filled === c.cap));
+});
